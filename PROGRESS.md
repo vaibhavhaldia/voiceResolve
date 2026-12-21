@@ -8,7 +8,7 @@ Phase 1 — 11 planned hours, target v0.1.0
 | 02 | Provider/session/tenant/event contracts | 1.5 | Implemented; developer checks pending |
 | 03 | Microphone, WAV processing and playback | 1 | Implemented; developer checks pending |
 | 04 | Faster-Whisper multilingual STT adapter | 1 | Implemented; developer checks pending |
-| 05 | Local and hosted LLM abstraction | 1 | Pending |
+| 05 | Local and hosted LLM abstraction | 1 | Local Ollama adapter implemented; hosted implementations remain disabled; developer checks pending |
 | 06 | Local TTS and optional hosted adapter | 1 | Pending |
 | 07 | Context manager and conversation memory | 1.5 | Pending |
 | 08 | CLI, timing and contract tests | 2 | Pending |
@@ -23,6 +23,8 @@ Phase acceptance gates (blueprint page 6)
 ## Developer checkpoints
 
 At each step, review the proposed design before implementation, then independently run the acceptance checks and inspect the results. Advance when the developer confirms the checkpoint.
+
+Steps 02–05 form one developer acceptance block. Run the reproducible cases in [README.md](README.md#steps-0205-developer-acceptance) before advancing to Step 06. Interview questions are collected into one PDF at the end of each phase.
 
 | Step | Developer task |
 |---|---|

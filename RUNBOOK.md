@@ -13,7 +13,7 @@ If configuration fails, inspect .env.example. Use CPU/INT8 and a loopback Ollama
 
 ## Deferred local integration checks
 
-Ollama model availability will be checked in Step 05. Microphone permission and device selection will be checked in Step 03. Platform voice installation, Hindi and Hinglish pronunciation will be checked in Step 06. Use synthetic or consented audio and avoid logging raw customer speech.
+Ollama model availability was verified in Step 05. Microphone permission and device selection require developer checks. Platform voice installation, Hindi and Hinglish pronunciation will be checked in Step 06. Use synthetic or consented audio and avoid logging raw customer speech.
 
 ## Steps 02–04
 
@@ -23,3 +23,9 @@ Ollama model availability will be checked in Step 05. Microphone permission and 
 - Set VOICE_LANGUAGE=en or hi for language hints; auto is the default and can identify dominant language in Hinglish.
 - STT completed events report milliseconds including model initialization on the first request. Divide seconds by clip duration for RTF.
 - Inspect events for correlation IDs. Test fixtures are synthetic; do not include private speech in shared logs.
+
+## Step 05
+
+- Use `ollama list` to verify an installed local chat model. Start the local Ollama server with cloud features disabled if it is not already running.
+- Use `python -m voiceresolve generate 'your test prompt'` with `PYTHONPATH=src`. `--repeat 2` repeats the same stateless request and emits independent timings under one session.
+- Connection or HTTP failures produce `llm.failed` events and a nonzero CLI exit. The model is never automatically pulled by VoiceResolve. To test alternate models, explicitly install a local chat model first.

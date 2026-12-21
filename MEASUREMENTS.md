@@ -22,3 +22,19 @@ macOS arm64, Python 3.12.14, Faster-Whisper 1.2.1, small multilingual CPU INT8, 
 | English, warm | 2.219 | 2.599 | 1.171 | I want to check my refund status. |
 
 Hindi reference: मुझे अपने ऑर्डर की जानकारी चाहिए। Hinglish reference: मेरा payment successful हुआ लेकिन order confirm नहीं हुआ। All clips produced text; Hindi and Hinglish had errors. This synthetic sample does not establish real-user accuracy. Microphone and speaker hardware tests remain pending. Automated tests: 24 passed.
+
+## Steps 02–05 combined block — 2026-12-22
+
+Automated verification: 36 tests passed, including 12 new LLM cases. A synthetic English WAV was converted from 48 kHz stereo PCM16 to 16 kHz mono PCM16. Source duration 2.219271 s; normalized duration 2.219313 s. Faster-Whisper small CPU INT8 returned the exact English reference twice using one model instance: 3.958 s on first inference (RTF 1.78), 2.975 s on the second (RTF 1.34).
+
+Live local Ollama `qwen2.5:3b` passed request/response integration. Timings below include the installed-model check and complete generated reply. Server model residency was not controlled.
+
+| Prompt | Configuration | Elapsed (s) | Observation |
+|---|---|---:|---|
+| English refund status | Initial prompt | 10.050 | Requested order or transaction reference |
+| Hindi order information | Initial prompt | 3.952 | Invented identifiers; failed quality check |
+| Hindi order information | Initial prompt | 3.506 | Unclear response; failed quality check |
+| Hindi order information | Revised support prompt, temperature 0.2 | 2.839 | Requested order reference; awkward Hindi wording |
+| Hindi order information | Revised support prompt, temperature 0.2 | 1.569 | Requested order reference; awkward Hindi wording |
+
+The prompt adjustment improved these two Hindi samples but does not establish reliable factual grounding or multilingual quality. The Phase 4 business tools and policy layer will be needed for verified customer facts. Only one local chat model and one Whisper model were installed; alternate-model comparisons, microphone and playback, real multilingual speech, offline network-disconnection tests, and silence/noise quality checks remain developer acceptance tasks. Hosted inference remains disabled.

@@ -31,7 +31,9 @@ flowchart TD
 | runtime | Coordinate turns, cancellation, timeouts and lifecycle events |
 | CLI | Wire dependencies and run microphone or WAV conversations |
 
-Configuration, contracts, audio, transcription runtime and Whisper adapter are implemented. LLM, TTS, context and complete voice orchestration follow in subsequent steps. Audio inputs and outputs carry sample rate, channels and encoding. The STT baseline expects normalized 16 kHz mono PCM. Async boundaries support future streaming and cancellation. Session identity is explicit even for the single local development tenant. Timing uses monotonic clocks and metadata-only events by default. Future events and APIs will be versioned, starting with Step 02.
+Configuration, contracts, audio, transcription runtime, Whisper and Ollama adapters are implemented. TTS, context and complete voice orchestration follow in subsequent steps. Audio inputs and outputs carry sample rate, channels and encoding. The STT baseline expects normalized 16 kHz mono PCM. Async boundaries support future streaming and cancellation. Session identity is explicit even for the single local development tenant. Timing uses monotonic clocks and metadata-only events by default. Future events and APIs will be versioned, starting with Step 02.
+
+The LLM protocol accepts immutable structured messages and turn identity. Ollama uses non-streaming local chat, checks the installed model list before submitting prompts, bounds request time and generated tokens, and disables redirects and environment proxies. Hosted providers can implement the same protocol when BYOK policy is available; the current configuration rejects them. Ollama server cloud features should also be disabled for the local profile.
 
 ## Technology decisions
 

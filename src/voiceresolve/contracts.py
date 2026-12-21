@@ -62,7 +62,10 @@ class Message:
 @dataclass(frozen=True)
 class Event:
     turn: Turn
-    name: Literal["stt.started", "stt.completed", "stt.failed"]
+    name: Literal[
+        "stt.started", "stt.completed", "stt.failed",
+        "llm.started", "llm.completed", "llm.failed",
+    ]
     elapsed_ms: float | None = None
     error_type: str | None = None
     schema_version: int = 1
