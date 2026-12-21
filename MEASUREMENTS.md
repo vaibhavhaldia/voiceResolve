@@ -38,3 +38,17 @@ Live local Ollama `qwen2.5:3b` passed request/response integration. Timings belo
 | Hindi order information | Revised support prompt, temperature 0.2 | 1.569 | Requested order reference; awkward Hindi wording |
 
 The prompt adjustment improved these two Hindi samples but does not establish reliable factual grounding or multilingual quality. The Phase 4 business tools and policy layer will be needed for verified customer facts. Only one local chat model and one Whisper model were installed; alternate-model comparisons, microphone and playback, real multilingual speech, offline network-disconnection tests, and silence/noise quality checks remain developer acceptance tasks. Hosted inference remains disabled.
+
+## Steps 06–07 observed results
+
+| Check | Result |
+|---|---|
+| Automated suite | 46 passed |
+| English TTS (Rishi) | 377 ms; 2.46 s output |
+| Hindi TTS (Lekha) | 254 ms; 2.10 s output |
+| Mixed-script Hinglish TTS (Lekha) | 246 ms; 3.85 s output |
+| All three output files | 16 kHz, mono, PCM16 |
+| Actual Ollama recall | VR-4812 correctly recalled; first turn 3.80 s, second 0.90 s |
+| Context contract | Isolation, bounded history, provider failure preservation and concurrent turns passed with fake provider |
+
+Measurements are local single-run observations. Listening and pronunciation review remain pending. The first chat attempt from the sandbox could not connect to loopback; permitted loopback execution succeeded. The hosted provider remains disabled by the local-only profile.

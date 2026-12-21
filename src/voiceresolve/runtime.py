@@ -3,7 +3,7 @@
 from collections.abc import Callable
 from time import perf_counter
 
-from .contracts import Audio, Event, LLMProvider, Message, STTProvider, Transcript, Turn
+from .contracts import Audio, Event, LLMProvider, Message, STTProvider, Transcript, TTSProvider, Turn
 
 
 async def transcribe_turn(
@@ -35,4 +35,21 @@ async def generate_reply(
                    type(error).__name__))
         raise
     emit(Event(turn, "llm.completed", (perf_counter() - started) * 1000))
+    return result
+
+
+
+async def synthesize_reply(
+    provider: TTSProvider, text: str, turn: Turn,
+    emit: Callable[[Event], None],
+) -> Audio:
+    started = perf_counter()
+    emit(Event(turn, "tts.started"))
+    try:
+        result = await provider.synthesize(text, turn)
+    except BaseException as error:
+        emit(Event(turn, "tts.failed", (perf_counter() - started) * 1000,
+                   type(error).__name__))
+        raise
+    emit(Event(turn, "tts.completed", (perf_counter() - started) * 1000))
     return result

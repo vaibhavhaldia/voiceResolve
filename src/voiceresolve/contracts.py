@@ -65,6 +65,7 @@ class Event:
     name: Literal[
         "stt.started", "stt.completed", "stt.failed",
         "llm.started", "llm.completed", "llm.failed",
+        "tts.started", "tts.completed", "tts.failed",
     ]
     elapsed_ms: float | None = None
     error_type: str | None = None

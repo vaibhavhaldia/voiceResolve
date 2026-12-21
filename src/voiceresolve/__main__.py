@@ -26,13 +26,20 @@ def main() -> None:
     normalize_cmd = commands.add_parser("normalize")
     normalize_cmd.add_argument("wav", type=Path)
     normalize_cmd.add_argument("output", type=Path)
+    speak = commands.add_parser("synthesize")
+    speak.add_argument("text")
+    speak.add_argument("output", type=Path)
     generate = commands.add_parser("generate")
     generate.add_argument("prompt")
-    generate.add_argument("--system", default=(
+    system_prompt = (
         "You are a customer support assistant. Reply in the user's language in one or two short sentences. "
         "You have no access to customer records. For order, payment or refund status, ask for the relevant "
         "order or transaction reference. Never invent identifiers, statuses or other customer details."
-    ))
+    )
+    generate.add_argument("--system", default=system_prompt)
+    chat = commands.add_parser("chat")
+    chat.add_argument("prompts", nargs="+")
+    chat.add_argument("--system", default=system_prompt)
     generate.add_argument("--repeat", type=int, default=1)
     args = parser.parse_args()
     if getattr(args, "repeat", 1) < 1:
@@ -53,6 +60,33 @@ def main() -> None:
 def run_command(args: argparse.Namespace, settings: Settings) -> None:
     def emit(event):
         print(json.dumps(asdict(event)), file=sys.stderr)
+
+    if args.command == "synthesize":
+        from .audio import write_wav
+        from .contracts import Session
+        from .providers.platform import PlatformTTS
+        from .runtime import synthesize_reply
+
+        audio = asyncio.run(synthesize_reply(PlatformTTS(settings), args.text,
+                                             Session().new_turn(), emit))
+        write_wav(args.output, audio)
+        print(json.dumps({"output": str(args.output), "duration_seconds": audio.duration_seconds}))
+        return
+
+    if args.command == "chat":
+        from .context import Conversation
+        from .contracts import Session
+        from .providers.ollama import OllamaLLM
+
+        async def chat_turns():
+            provider = OllamaLLM(settings)
+            conversation = Conversation(Session(), args.system, settings.max_context_turns)
+            for prompt in args.prompts:
+                reply = await conversation.reply(provider, prompt, emit)
+                print(json.dumps({"text": reply}, ensure_ascii=False))
+
+        asyncio.run(chat_turns())
+        return
 
     if args.command == "generate":
         from .contracts import Message, Session

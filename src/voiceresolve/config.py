@@ -36,6 +36,7 @@ class Settings:
     monthly_external_budget_usd: Decimal = Decimal("0")
     max_call_seconds: int = 180
     max_concurrent_sessions: int = 2
+    max_context_turns: int = 6
     max_tool_rounds: int = 3
     eval_daily_case_limit: int = 20
 
@@ -80,6 +81,7 @@ class Settings:
             self.timeout_seconds,
             self.max_call_seconds,
             self.max_concurrent_sessions,
+            self.max_context_turns,
             self.max_tool_rounds,
             self.eval_daily_case_limit,
         ) <= 0:

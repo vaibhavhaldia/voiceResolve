@@ -31,7 +31,7 @@ flowchart TD
 | runtime | Coordinate turns, cancellation, timeouts and lifecycle events |
 | CLI | Wire dependencies and run microphone or WAV conversations |
 
-Configuration, contracts, audio, transcription runtime, Whisper and Ollama adapters are implemented. TTS, context and complete voice orchestration follow in subsequent steps. Audio inputs and outputs carry sample rate, channels and encoding. The STT baseline expects normalized 16 kHz mono PCM. Async boundaries support future streaming and cancellation. Session identity is explicit even for the single local development tenant. Timing uses monotonic clocks and metadata-only events by default. Future events and APIs will be versioned, starting with Step 02.
+Configuration, contracts, audio, transcription runtime, Whisper and Ollama adapters are implemented. macOS TTS and bounded conversation memory are implemented. Complete voice orchestration follows in Step 08. Audio inputs and outputs carry sample rate, channels and encoding. The STT baseline expects normalized 16 kHz mono PCM. Async boundaries support future streaming and cancellation. Session identity is explicit even for the single local development tenant. Timing uses monotonic clocks and metadata-only events by default. Future events and APIs will be versioned, starting with Step 02.
 
 The LLM protocol accepts immutable structured messages and turn identity. Ollama uses non-streaming local chat, checks the installed model list before submitting prompts, bounds request time and generated tokens, and disables redirects and environment proxies. Hosted providers can implement the same protocol when BYOK policy is available; the current configuration rejects them. Ollama server cloud features should also be disabled for the local profile.
 
@@ -58,3 +58,5 @@ The LLM protocol accepts immutable structured messages and turn identity. Ollama
 ## Testing and acceptance
 
 Unit tests cover configuration, normalization, memory and policy. Provider contract tests use deterministic fakes. Real smoke tests cover microphone and WAV playback, three languages, multi-turn context, provider failures and timing. Default runtime must remain local with external features disabled. Record actual evidence before marking phase acceptance complete.
+
+The macOS adapter uses installed platform voices, temporary files and a bounded subprocess lifetime; output is 16 kHz mono PCM16. The conversation object owns a session and system instruction, retaining complete user/assistant pairs in memory. The limit defaults to six turns, including the current turn, and generation is serialized per conversation. Failed generation leaves history intact.
