@@ -1,0 +1,16 @@
+{
+  "name": "voiceresolve-browser",
+  "version": "0.2.0",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "test": "node --test tests/*.test.mjs",
+    "test:browser": "node tests/browser-smoke.mjs"
+  },
+  "dependencies": {
+    "livekit-client": "2.26.3"
+  },
+  "devDependencies": {
+    "playwright": "1.62.1"
+  }
+}

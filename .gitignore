@@ -7,3 +7,6 @@ __pycache__/
 build/
 dist/
 .DS_Store
+
+web/node_modules/
+web/test-results/

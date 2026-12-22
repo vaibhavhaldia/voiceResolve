@@ -1,5 +1,6 @@
 """Transport-independent data and provider contracts for voice turns."""
 
+from collections.abc import AsyncIterator
 from dataclasses import dataclass, field
 from typing import Literal, Protocol
 from uuid import uuid4
@@ -54,6 +55,14 @@ class Transcript:
 
 
 @dataclass(frozen=True)
+class VoiceReply:
+    turn: Turn
+    transcript: Transcript
+    text: str
+    audio: Audio
+
+
+@dataclass(frozen=True)
 class Message:
     role: Literal["system", "user", "assistant"]
     content: str
@@ -66,10 +75,28 @@ class Event:
         "stt.started", "stt.completed", "stt.failed",
         "llm.started", "llm.completed", "llm.failed",
         "tts.started", "tts.completed", "tts.failed",
+        "turn.started", "turn.completed", "turn.failed",
+        "playback.started", "playback.completed", "playback.failed",
+        "vad.speech_started", "vad.speech_ended", "vad.endpoint", "vad.no_speech",
+        "media.failed",
+        "stt.partial", "stt.partial_failed", "stt.final",
+        "llm.first_token", "llm.sentence", "tts.chunk_started", "tts.chunk_completed",
+        "tts.first_audio", "playback.first_frame",
+        "barge_in.detected", "playback.interrupted", "playback.track_unpublished",
+        "turn.interrupted", "turn.cancelled",
+        "filler.started", "filler.completed", "filler.failed", "filler.skipped",
+        "session.timeout", "session.limit", "session.disconnected",
     ]
     elapsed_ms: float | None = None
     error_type: str | None = None
     schema_version: int = 1
+    audio_offset_ms: float | None = None
+    reason: str | None = None
+    transcript: Transcript | None = None
+    chunk_index: int | None = None
+    related_turn_id: str | None = None
+    submitted_audio_ms: float | None = None
+    estimated_played_ms: float | None = None
 
 
 class STTProvider(Protocol):
@@ -78,6 +105,10 @@ class STTProvider(Protocol):
 
 class LLMProvider(Protocol):
     async def generate(self, messages: tuple[Message, ...], turn: Turn) -> str: ...
+
+
+class StreamingLLMProvider(LLMProvider, Protocol):
+    def stream_generate(self, messages: tuple[Message, ...], turn: Turn) -> AsyncIterator[str]: ...
 
 
 class TTSProvider(Protocol):

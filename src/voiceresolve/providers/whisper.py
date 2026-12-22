@@ -12,18 +12,34 @@ from ..contracts import Audio, Transcript, Turn
 
 class WhisperSTT:
     def __init__(self, settings: Settings) -> None:
+        settings.validate_local_policy()
         self.settings = settings
         self._model = None
         self._lock = Lock()
+        self._inference_lock = asyncio.Lock()
 
     async def transcribe(self, audio: Audio, turn: Turn) -> Transcript:
+        return await self._decode(audio, beam_size=5)
+
+    async def transcribe_partial(self, audio: Audio, turn: Turn) -> Transcript:
+        return await self._decode(audio, beam_size=1)
+
+    async def _decode(self, audio: Audio, *, beam_size: int) -> Transcript:
         if audio.channels != 1 or audio.sample_rate != self.settings.stt_sample_rate:
             raise ValueError("Whisper requires normalized 16 kHz mono PCM")
         if not 0 < audio.duration_seconds <= self.settings.max_call_seconds:
             raise ValueError("Audio duration is outside the permitted range")
-        return await asyncio.to_thread(self._transcribe, audio)
+        # A native CPU decode cannot be interrupted by cancelling its awaiting coroutine.
+        # Hold the async admission lock until that decode drains; do not queue stale native work.
+        async with self._inference_lock:
+            task = asyncio.create_task(asyncio.to_thread(self._transcribe, audio, beam_size))
+            try:
+                return await asyncio.shield(task)
+            except asyncio.CancelledError:
+                await asyncio.gather(task, return_exceptions=True)
+                raise
 
-    def _transcribe(self, audio: Audio) -> Transcript:
+    def _transcribe(self, audio: Audio, beam_size: int) -> Transcript:
         from faster_whisper import WhisperModel
         from faster_whisper.utils import download_model
 
@@ -45,7 +61,7 @@ class WhisperSTT:
                 )
             language = None if self.settings.language == "auto" else self.settings.language
             segments, info = self._model.transcribe(
-                samples, language=language, task="transcribe", beam_size=5
+                samples, language=language, task="transcribe", beam_size=beam_size
             )
             text = " ".join(segment.text.strip() for segment in segments).strip()
         return Transcript(text, info.language, info.language_probability)

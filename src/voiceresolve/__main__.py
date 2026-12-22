@@ -6,9 +6,11 @@ from dataclasses import asdict
 import json
 from pathlib import Path
 import sys
+from time import perf_counter
 
 from . import __version__
 from .config import Settings
+from .prompts import SYSTEM_PROMPT
 
 
 def main() -> None:
@@ -26,24 +28,38 @@ def main() -> None:
     normalize_cmd = commands.add_parser("normalize")
     normalize_cmd.add_argument("wav", type=Path)
     normalize_cmd.add_argument("output", type=Path)
+    vad = commands.add_parser("vad", help="Detect the first speech endpoint in a WAV")
+    vad.add_argument("wav", type=Path)
+    vad.add_argument("--output", type=Path, help="Write the detected utterance as PCM WAV")
     speak = commands.add_parser("synthesize")
     speak.add_argument("text")
     speak.add_argument("output", type=Path)
     generate = commands.add_parser("generate")
     generate.add_argument("prompt")
-    system_prompt = (
-        "You are a customer support assistant. Reply in the user's language in one or two short sentences. "
-        "You have no access to customer records. For order, payment or refund status, ask for the relevant "
-        "order or transaction reference. Never invent identifiers, statuses or other customer details."
-    )
-    generate.add_argument("--system", default=system_prompt)
+    generate.add_argument("--system", default=SYSTEM_PROMPT)
     chat = commands.add_parser("chat")
     chat.add_argument("prompts", nargs="+")
-    chat.add_argument("--system", default=system_prompt)
+    chat.add_argument("--system", default=SYSTEM_PROMPT)
+    voice = commands.add_parser("voice", help="Run local audio-to-audio turns")
+    voice.add_argument("wavs", type=Path, nargs="*", help="Input WAVs; omit with --mic")
+    voice.add_argument("--mic", action="store_true", help="Record from the default microphone")
+    voice.add_argument("--seconds", type=float, default=5, help="Seconds per microphone turn")
+    voice.add_argument("--turns", type=int, default=1, help="Number of microphone turns")
+    voice.add_argument("--output-dir", type=Path, default=Path("voice-replies"))
+    voice.add_argument("--play", action="store_true", help="Play each synthesized reply")
+    voice.add_argument("--stream", action="store_true", help="Stream Ollama text and synthesize sentence chunks")
+    voice.add_argument("--system", default=SYSTEM_PROMPT)
     generate.add_argument("--repeat", type=int, default=1)
+    from .live.cli import add_commands
+    add_commands(commands)
     args = parser.parse_args()
     if getattr(args, "repeat", 1) < 1:
         parser.error("--repeat must be positive")
+    if args.command == "voice":
+        if args.mic == bool(args.wavs):
+            parser.error("voice requires WAV input or --mic")
+        if args.turns < 1 or args.seconds <= 0:
+            parser.error("--turns and --seconds must be positive")
     try:
         settings = Settings.from_env()
         if args.command is None:
@@ -53,6 +69,8 @@ def main() -> None:
             print(f"TTS: {settings.tts_provider}")
         else:
             run_command(args, settings)
+    except KeyboardInterrupt:
+        raise SystemExit("Interrupted") from None
     except Exception as error:
         raise SystemExit(f"{type(error).__name__}: {error}") from None
 
@@ -60,6 +78,89 @@ def main() -> None:
 def run_command(args: argparse.Namespace, settings: Settings) -> None:
     def emit(event):
         print(json.dumps(asdict(event)), file=sys.stderr)
+
+    if args.command == "live-web":
+        from .live.rooms import LiveSettings
+        from .live.web import serve
+        serve(settings, LiveSettings.from_env(), args.web_root, args.port, emit, args.system)
+        return
+
+    if args.command.startswith("live-"):
+        from .live.cli import run_live_command
+        asyncio.run(run_live_command(args, settings, emit))
+        return
+
+    if args.command == "voice":
+        from .audio import play, read_wav, record, write_wav
+        from .context import Conversation
+        from .contracts import Event, Session
+        from .providers.ollama import OllamaLLM
+        from .providers.platform import PlatformTTS
+        from .providers.whisper import WhisperSTT
+
+        async def voice_turns():
+            stt = WhisperSTT(settings)
+            llm = OllamaLLM(settings)
+            tts = PlatformTTS(settings)
+            conversation = Conversation(Session(), args.system, settings.max_context_turns)
+            args.output_dir.mkdir(parents=True, exist_ok=True)
+
+            async def receive_chunk(audio):
+                return None
+
+            for source in ([None] * args.turns if args.mic else args.wavs):
+                if source is None:
+                    print(f"Recording {args.seconds:g} seconds...", file=sys.stderr, flush=True)
+                    audio = record(args.seconds, settings.stt_sample_rate,
+                                   max_seconds=settings.max_call_seconds)
+                else:
+                    audio = read_wav(source, max_seconds=settings.max_call_seconds)
+                result = await conversation.voice_reply(
+                    audio, stt, llm, tts, emit, max_seconds=settings.max_call_seconds,
+                    sample_rate=settings.stt_sample_rate,
+                    on_audio=receive_chunk if args.stream else None,
+                    sentence_max_chars=settings.llm_sentence_max_chars,
+                    chunk_queue_size=settings.tts_chunk_queue_size,
+                )
+                output = args.output_dir / f"{result.turn.turn_id}.wav"
+                write_wav(output, result.audio)
+                print(json.dumps({
+                    "turn": asdict(result.turn), "transcript": asdict(result.transcript),
+                    "text": result.text, "output": str(output),
+                    "duration_seconds": result.audio.duration_seconds,
+                }, ensure_ascii=False), flush=True)
+                if args.play:
+                    started = perf_counter()
+                    emit(Event(result.turn, "playback.started"))
+                    try:
+                        play(result.audio)
+                    except BaseException as error:
+                        emit(Event(result.turn, "playback.failed", (perf_counter() - started) * 1000,
+                                   type(error).__name__))
+                        raise
+                    emit(Event(result.turn, "playback.completed", (perf_counter() - started) * 1000))
+
+        asyncio.run(voice_turns())
+        return
+
+    if args.command == "vad":
+        from .audio import read_wav, write_wav
+        from .live.vad import NoSpeechError, detect_endpoint
+
+        audio = read_wav(args.wav, max_seconds=settings.max_call_seconds)
+        try:
+            endpoint = detect_endpoint(audio, settings)
+        except NoSpeechError:
+            print(json.dumps({"speech_detected": False}))
+            return
+        if args.output is not None:
+            write_wav(args.output, endpoint.audio)
+        print(json.dumps({
+            "speech_detected": True, "speech_start_ms": endpoint.speech_start_ms,
+            "speech_end_ms": endpoint.speech_end_ms, "endpoint_ms": endpoint.endpoint_ms,
+            "reason": endpoint.reason, "duration_seconds": endpoint.audio.duration_seconds,
+        }))
+        return
 
     if args.command == "synthesize":
         from .audio import write_wav

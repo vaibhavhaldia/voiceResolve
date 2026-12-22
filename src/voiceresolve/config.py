@@ -28,7 +28,21 @@ class Settings:
     tts_hindi_voice: str = "Lekha"
     language: str = "auto"
     stt_sample_rate: int = 16000
+    stt_partial_interval_ms: int = 1000
+    llm_sentence_max_chars: int = 200
+    tts_chunk_queue_size: int = 3
     timeout_seconds: int = 30
+    media_buffer_frames: int = 50
+    live_idle_timeout_seconds: int = 30
+    live_speech_timeout_seconds: int = 10
+    live_response_timeout_seconds: int = 60
+    live_max_utterances: int = 8
+    live_filler_delay_ms: int = 2000
+    vad_threshold: float = 0.5
+    vad_min_speech_ms: int = 128
+    vad_silence_ms: int = 500
+    vad_pre_roll_ms: int = 160
+    vad_max_utterance_seconds: int = 30
     local_only: bool = True
     allow_paid_providers: bool = False
     pstn_enabled: bool = False
@@ -40,7 +54,7 @@ class Settings:
     max_tool_rounds: int = 3
     eval_daily_case_limit: int = 20
 
-    def __post_init__(self) -> None:
+    def validate_local_policy(self) -> None:
         if (
             not self.local_only
             or self.allow_paid_providers
@@ -53,7 +67,7 @@ class Settings:
         if (self.stt_provider, self.llm_provider, self.tts_provider) != (
             "whisper", "ollama", "platform"
         ):
-            raise ValueError("Only configured local providers are supported at this step")
+            raise ValueError("Only configured local providers are supported")
 
         url = urlsplit(self.llm_base_url)
         if (
@@ -64,9 +78,21 @@ class Settings:
             or url.path not in {"", "/"}
             or url.query
             or url.fragment
+            or url.port == 0
         ):
             raise ValueError("Ollama URL must be a local HTTP origin")
 
+    @property
+    def local_llm_origin(self) -> str:
+        self.validate_local_policy()
+        url = urlsplit(self.llm_base_url)
+        if url.hostname == "localhost":
+            port = f":{url.port}" if url.port is not None else ""
+            return f"http://127.0.0.1{port}"
+        return self.llm_base_url
+
+    def __post_init__(self) -> None:
+        self.validate_local_policy()
         if self.stt_device != "cpu" or self.stt_compute_type != "int8":
             raise ValueError("Current STT baseline requires CPU and INT8")
         if self.language not in {"auto", "en", "hi"}:
@@ -77,6 +103,31 @@ class Settings:
             self.stt_model, self.llm_model, self.tts_voice, self.tts_hindi_voice
         )):
             raise ValueError("Model and voice settings must not be empty")
+        if not 250 <= self.stt_partial_interval_ms <= 10000:
+            raise ValueError("Partial STT interval must be between 250 and 10000 ms")
+        if not 40 <= self.llm_sentence_max_chars <= 1000:
+            raise ValueError("Sentence size must be between 40 and 1000 characters")
+        if not 1 <= self.tts_chunk_queue_size <= 10:
+            raise ValueError("TTS chunk queue size must be between 1 and 10")
+        if not 0 <= self.live_filler_delay_ms <= 60000:
+            raise ValueError("Filler delay must be between 0 and 60000 ms")
+        if not 1 <= self.live_max_utterances <= 100:
+            raise ValueError("Live utterance limit must be between 1 and 100")
+        if min(self.live_idle_timeout_seconds, self.live_speech_timeout_seconds,
+               self.live_response_timeout_seconds) <= 0:
+            raise ValueError("Live timeouts must be positive")
+        if not 1 <= self.media_buffer_frames <= 500:
+            raise ValueError("Media buffer capacity must be between 1 and 500 frames")
+        if not 0 < self.vad_threshold < 1:
+            raise ValueError("VAD threshold must be between zero and one")
+        if not 32 <= self.vad_min_speech_ms <= 1000:
+            raise ValueError("VAD minimum speech must be between 32 and 1000 ms")
+        if not 32 <= self.vad_silence_ms <= 5000:
+            raise ValueError("VAD silence must be between 32 and 5000 ms")
+        if not 0 <= self.vad_pre_roll_ms <= 1000:
+            raise ValueError("VAD pre-roll must be between zero and 1000 ms")
+        if not 1 <= self.vad_max_utterance_seconds <= 180:
+            raise ValueError("VAD maximum utterance duration must be between 1 and 180 seconds")
         if min(
             self.timeout_seconds,
             self.max_call_seconds,
@@ -95,7 +146,7 @@ class Settings:
         for name in defaults.__dataclass_fields__:
             default = getattr(defaults, name)
             key = name.upper()
-            if name.startswith(("stt_", "llm_", "tts_")) or name in {"language", "timeout_seconds"}:
+            if name.startswith(("stt_", "llm_", "tts_", "media_", "vad_", "live_")) or name in {"language", "timeout_seconds"}:
                 key = f"VOICE_{key}"
             if key not in env:
                 continue
@@ -105,6 +156,8 @@ class Settings:
                     values[name] = read_bool(raw)
                 elif isinstance(default, int):
                     values[name] = int(raw)
+                elif isinstance(default, float):
+                    values[name] = float(raw)
                 elif isinstance(default, Decimal):
                     values[name] = Decimal(raw)
                 else:

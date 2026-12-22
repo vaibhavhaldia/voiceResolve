@@ -1,0 +1,52 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>VoiceResolve · Voice session</title>
+  <link rel="stylesheet" href="/assets/styles.css">
+</head>
+<body>
+  <header class="topbar">
+    <div class="brand"><span class="brand-mark" aria-hidden="true">◉</span> VoiceResolve</div>
+    <span class="local"><span></span> Local voice engine</span>
+  </header>
+  <main class="workspace">
+    <section class="call-panel" aria-label="Voice controls">
+      <p class="eyebrow">Voice session</p>
+      <h1>Talk to VoiceResolve</h1>
+      <p class="intro">Start a conversation, speak naturally, and interrupt whenever you need to.</p>
+      <div class="orb-wrap">
+        <div class="orb" id="orb" aria-hidden="true"><div class="waveform"><i></i><i></i><i></i><i></i><i></i><i></i><i></i></div></div>
+      </div>
+      <div class="call-status" role="status" aria-live="polite" id="status">Ready to connect</div>
+      <div class="call-detail" id="detail">Your microphone is off.</div>
+      <div class="controls">
+        <button id="start" class="primary">Start call</button>
+        <button id="mute" class="secondary" disabled aria-pressed="false">Mute</button>
+        <button id="end" class="danger" disabled>End call</button>
+      </div>
+      <button id="enable-audio" class="secondary audio-button" hidden>Enable audio playback</button>
+      <p class="connection" id="connection">Disconnected</p>
+    </section>
+    <section class="transcript-panel" aria-label="Conversation transcript">
+      <div class="panel-heading">
+        <div><p class="eyebrow">Live transcript</p><h2>Conversation</h2></div>
+        <span id="turn-count" class="turn-count">0 turns</span>
+      </div>
+      <div id="transcript" class="transcript" role="log" aria-live="polite">
+        <div class="empty"><span class="empty-symbol">≋</span><p>Your conversation will appear here when you start a call.</p></div>
+      </div>
+      <div class="metrics">
+        <div><span>Endpoint</span><strong id="endpoint">—</strong></div>
+        <div><span>First token</span><strong id="first-token">—</strong></div>
+        <div><span>Source first frame</span><strong id="first-frame">—</strong></div>
+      </div>
+    </section>
+  </main>
+  <footer>Audio and transcripts are processed by your local VoiceResolve instance.</footer>
+  <div id="audio-sink" hidden></div>
+  <script src="/assets/livekit.js"></script>
+  <script type="module" src="/assets/app.js"></script>
+</body>
+</html>

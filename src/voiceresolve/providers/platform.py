@@ -15,6 +15,7 @@ class TTSError(RuntimeError):
 
 class PlatformTTS:
     def __init__(self, settings: Settings) -> None:
+        settings.validate_local_policy()
         self.settings = settings
 
     async def synthesize(self, text: str, turn: Turn) -> Audio:

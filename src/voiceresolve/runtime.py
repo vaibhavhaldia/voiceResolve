@@ -1,4 +1,4 @@
-"""Shared transcription stage with correlation and elapsed-time events."""
+"""Shared provider stages with correlation and elapsed-time events."""
 
 from collections.abc import Callable
 from time import perf_counter
@@ -36,7 +36,6 @@ async def generate_reply(
         raise
     emit(Event(turn, "llm.completed", (perf_counter() - started) * 1000))
     return result
-
 
 
 async def synthesize_reply(
