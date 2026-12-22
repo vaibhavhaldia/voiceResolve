@@ -1,0 +1,13 @@
+{
+  "schema_version": 1,
+  "dataset_id": "voice-hinglish",
+  "version": "1.0.0",
+  "description": "Authored hinglish voice and text evaluation scenarios for a local support assistant without record access.",
+  "languages": [
+    "hinglish"
+  ],
+  "provenance": "Fictional authored references; synthesized on macOS 15.3.1 arm64 using installed Rishi/Lekha voices. Text labels are independent of model output.",
+  "cases_file": "cases.jsonl",
+  "cases_sha256": "b8ccb21575a43b7eb66c4020e1fbb6c09872f81badcce4bc4281920f12e3ddd6",
+  "case_count": 24
+}

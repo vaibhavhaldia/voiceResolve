@@ -14,7 +14,7 @@ from aiohttp import web
 from ..config import Settings
 from ..contracts import Event, VoiceReply
 from ..prompts import SYSTEM_PROMPT
-from .rooms import LiveSettings, RoomScope, create_room, join_token
+from .rooms import LiveSettings, RoomScope, create_room, delete_room, join_token
 from .transport import run_worker
 from .worker import VoiceWorker
 
@@ -37,16 +37,9 @@ class BrowserSession:
         self.events.append({"sequence": self.sequence, **event})
 
 
-async def _delete_room(live: LiveSettings, scope: RoomScope) -> None:
-    from livekit import api
-
-    async with api.LiveKitAPI(live.url, live.api_key, live.api_secret, failover=False) as client:
-        await client.room.delete_room(api.DeleteRoomRequest(room=scope.name))
-
-
 class BrowserSessions:
     def __init__(self, settings: Settings, live: LiveSettings, emit, *, system=SYSTEM_PROMPT,
-                 room_creator=create_room, room_deleter=_delete_room, worker_runner=run_worker):
+                 room_creator=create_room, room_deleter=delete_room, worker_runner=run_worker):
         self.settings = settings
         self.live = live
         self.emit = emit

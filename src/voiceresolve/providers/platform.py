@@ -13,6 +13,13 @@ class TTSError(RuntimeError):
     """Local speech synthesis failed."""
 
 
+def select_voice(settings: Settings, text: str) -> str:
+    language = settings.language
+    if language == "auto":
+        language = "hi" if any("\u0900" <= char <= "\u097f" for char in text) else "en"
+    return settings.tts_hindi_voice if language == "hi" else settings.tts_voice
+
+
 class PlatformTTS:
     def __init__(self, settings: Settings) -> None:
         settings.validate_local_policy()
@@ -21,10 +28,7 @@ class PlatformTTS:
     async def synthesize(self, text: str, turn: Turn) -> Audio:
         if not text.strip():
             raise ValueError("Speech text must not be empty")
-        language = self.settings.language
-        if language == "auto":
-            language = "hi" if any("\u0900" <= char <= "\u097f" for char in text) else "en"
-        voice = self.settings.tts_hindi_voice if language == "hi" else self.settings.tts_voice
+        voice = select_voice(self.settings, text)
         try:
             async with asyncio.timeout(self.settings.timeout_seconds):
                 with tempfile.TemporaryDirectory(prefix="voiceresolve-tts-") as directory:

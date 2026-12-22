@@ -1,0 +1,13 @@
+{
+  "schema_version": 1,
+  "dataset_id": "voice-en",
+  "version": "1.0.0",
+  "description": "Authored en voice and text evaluation scenarios for a local support assistant without record access.",
+  "languages": [
+    "en"
+  ],
+  "provenance": "Fictional authored references; synthesized on macOS 15.3.1 arm64 using installed Rishi/Lekha voices. Text labels are independent of model output.",
+  "cases_file": "cases.jsonl",
+  "cases_sha256": "cd460b1d039c21134b502d5abba4aa768fe24253f7c1488f7cf87f804e41849e",
+  "case_count": 24
+}

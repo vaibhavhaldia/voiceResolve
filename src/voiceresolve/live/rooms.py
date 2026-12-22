@@ -103,3 +103,12 @@ async def room_participants(settings: LiveSettings, scope: RoomScope) -> list[st
     ) as client:
         response = await client.room.list_participants(api.ListParticipantsRequest(room=scope.name))
         return sorted(participant.identity for participant in response.participants)
+
+
+async def delete_room(settings: LiveSettings, scope: RoomScope) -> None:
+    from livekit import api
+
+    async with api.LiveKitAPI(
+        settings.url, settings.api_key, settings.api_secret, failover=False,
+    ) as client:
+        await client.room.delete_room(api.DeleteRoomRequest(room=scope.name))

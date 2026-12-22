@@ -1,0 +1,26 @@
+{
+  "name": "nightly-held-out",
+  "split": "held_out",
+  "adapter": "offline",
+  "providers": "fake",
+  "variants": [
+    {
+      "name": "scripted",
+      "overrides": {}
+    }
+  ],
+  "datasets": [
+    {
+      "id": "voice-en",
+      "version": "1.0.0"
+    },
+    {
+      "id": "voice-hi",
+      "version": "1.0.0"
+    },
+    {
+      "id": "voice-hinglish",
+      "version": "1.0.0"
+    }
+  ]
+}

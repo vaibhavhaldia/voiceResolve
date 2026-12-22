@@ -1,0 +1,21 @@
+{
+  "name": "deliberate-regression",
+  "split": "dev",
+  "adapter": "offline",
+  "providers": "fake",
+  "variants": [
+    {
+      "name": "scripted",
+      "overrides": {}
+    }
+  ],
+  "datasets": [
+    {
+      "id": "voice-en",
+      "version": "1.0.0",
+      "cases": [
+        "en-memory-order-reference"
+      ]
+    }
+  ]
+}

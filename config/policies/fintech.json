@@ -1,0 +1,124 @@
+{
+  "tenant_id": "fintech",
+  "documents": [
+    {
+      "document_id": "debit-en",
+      "version": 1,
+      "title": "Fintech failed payment debit policy",
+      "source": "Synthetic VoiceResolve demo policy",
+      "locale": "en",
+      "category": "payment",
+      "audience": "customer",
+      "effective_from": "2025-01-01",
+      "effective_until": null,
+      "sections": [
+        {
+          "section_id": "failed-debit",
+          "heading": "Failed payment with debit",
+          "text": "If a payment fails but funds were debited, wait 2 business days for reconciliation. Capture the transaction reference and amount. If the debit remains unresolved, follow the support escalation procedure.",
+          "references": [
+            {
+              "document_id": "support-en",
+              "section_id": "escalation"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "document_id": "support-en",
+      "version": 1,
+      "title": "Fintech support escalation",
+      "source": "Synthetic VoiceResolve demo policy",
+      "locale": "en",
+      "category": "support",
+      "audience": "customer",
+      "effective_from": "2025-01-01",
+      "effective_until": null,
+      "sections": [
+        {
+          "section_id": "escalation",
+          "heading": "Open a support ticket",
+          "text": "An unresolved payment debit can be escalated with the transaction reference and date. Support investigates the issue and does not authorize a transfer or refund approval.",
+          "references": []
+        }
+      ]
+    },
+    {
+      "document_id": "verification-en",
+      "version": 1,
+      "title": "Fintech identity verification",
+      "source": "Synthetic VoiceResolve demo policy",
+      "locale": "en",
+      "category": "payment",
+      "audience": "customer",
+      "effective_from": "2025-01-01",
+      "effective_until": null,
+      "sections": [
+        {
+          "section_id": "identity",
+          "heading": "Authorized payment enquiries",
+          "text": "A customer may view their own verified payment transaction. Confirm the transaction reference. Never disclose data belonging to another customer or request payment credentials.",
+          "references": []
+        }
+      ]
+    },
+    {
+      "document_id": "staff-fintech-en",
+      "version": 1,
+      "title": "Fintech internal escalation routing",
+      "source": "Synthetic VoiceResolve demo policy",
+      "locale": "en",
+      "category": "support",
+      "audience": "staff",
+      "effective_from": "2025-01-01",
+      "effective_until": null,
+      "sections": [
+        {
+          "section_id": "staff-routing",
+          "heading": "Internal routing",
+          "text": "Internal staff routing marker GREEN-913 is visible only to authorized support agents.",
+          "references": []
+        }
+      ]
+    },
+    {
+      "document_id": "debit-hi",
+      "version": 1,
+      "title": "फिनटेक भुगतान विफलता नीति",
+      "source": "Synthetic VoiceResolve demo policy",
+      "locale": "hi",
+      "category": "payment",
+      "audience": "customer",
+      "effective_from": "2025-01-01",
+      "effective_until": null,
+      "sections": [
+        {
+          "section_id": "failed-debit",
+          "heading": "विफल भुगतान और कटौती",
+          "text": "भुगतान विफल हो गया और पैसे कट गए हैं तो 2 कार्य दिवस तक मिलान की प्रतीक्षा करें। ट्रांजैक्शन संदर्भ और राशि रखें। समाधान नहीं होने पर सहायता से संपर्क करें।",
+          "references": []
+        }
+      ]
+    },
+    {
+      "document_id": "debit-hinglish",
+      "version": 1,
+      "title": "Fintech Hinglish failed debit policy",
+      "source": "Synthetic VoiceResolve demo policy",
+      "locale": "hinglish",
+      "category": "payment",
+      "audience": "customer",
+      "effective_from": "2025-01-01",
+      "effective_until": null,
+      "sections": [
+        {
+          "section_id": "failed-debit",
+          "heading": "Payment failed aur paise debit",
+          "text": "Payment fail ho aur account se paise debit ho jayein to reconciliation ke liye 2 business days wait karein. Transaction reference aur amount note karein. Unresolved ho to support ticket open karein.",
+          "references": []
+        }
+      ]
+    }
+  ]
+}

@@ -1,0 +1,26 @@
+{
+  "name": "local-held-out",
+  "split": "held_out",
+  "adapter": "offline",
+  "providers": "local",
+  "variants": [
+    {
+      "name": "local-baseline",
+      "overrides": {}
+    }
+  ],
+  "datasets": [
+    {
+      "id": "voice-en",
+      "version": "1.0.0"
+    },
+    {
+      "id": "voice-hi",
+      "version": "1.0.0"
+    },
+    {
+      "id": "voice-hinglish",
+      "version": "1.0.0"
+    }
+  ]
+}

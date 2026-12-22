@@ -1,0 +1,23 @@
+{
+  "schema_version": 1,
+  "datasets": [
+    {
+      "dataset_id": "voice-en",
+      "version": "1.0.0",
+      "manifest": "voice-en/1.0.0/manifest.json",
+      "manifest_sha256": "cc7756c8b8cd3fe78b17f008b79faca7bd125ff155fa9bbcee83cfc44cd04372"
+    },
+    {
+      "dataset_id": "voice-hi",
+      "version": "1.0.0",
+      "manifest": "voice-hi/1.0.0/manifest.json",
+      "manifest_sha256": "5cae42117d5b1160f685d66841569711d1d64ec4496fbd24a34a5ab914f0e719"
+    },
+    {
+      "dataset_id": "voice-hinglish",
+      "version": "1.0.0",
+      "manifest": "voice-hinglish/1.0.0/manifest.json",
+      "manifest_sha256": "2ddf165addcc3549954457548b8f9d625c102bc3b5f4aaebcde954428516c196"
+    }
+  ]
+}

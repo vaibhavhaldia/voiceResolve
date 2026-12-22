@@ -52,6 +52,10 @@ class Settings:
     max_concurrent_sessions: int = 2
     max_context_turns: int = 6
     max_tool_rounds: int = 3
+    business_context_bytes: int = 4096
+    business_max_turns: int = 8
+    business_max_tool_attempts: int = 6
+    business_max_recovery_attempts: int = 2
     eval_daily_case_limit: int = 20
 
     def validate_local_policy(self) -> None:
@@ -134,9 +138,14 @@ class Settings:
             self.max_concurrent_sessions,
             self.max_context_turns,
             self.max_tool_rounds,
-            self.eval_daily_case_limit,
+            self.business_context_bytes,
+            self.business_max_turns,
+            self.business_max_tool_attempts,
+            self.business_max_recovery_attempts,
         ) <= 0:
             raise ValueError("Runtime limits must be positive")
+        if self.eval_daily_case_limit < 0:
+            raise ValueError("Daily evaluation case limit must be nonnegative")
 
     @classmethod
     def from_env(cls, environ: Mapping[str, str] | None = None) -> "Settings":

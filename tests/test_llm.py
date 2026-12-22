@@ -109,3 +109,51 @@ def test_fake_llm():
     events = []
     assert asyncio.run(generate_reply(FakeLLM(), MESSAGES, Session().new_turn(), events.append)) == "fake reply"
     assert events[-1].name == "llm.completed"
+
+
+def test_ollama_usage_batch_and_schema(monkeypatch):
+    from voiceresolve.providers.ollama import OllamaUsage
+
+    schema = {"type": "object", "properties": {"passed": {"type": "boolean"}},
+              "required": ["passed"]}
+    usage = []
+
+    def handler(request):
+        if request.url.path == "/api/tags":
+            return httpx.Response(200, json={"models": [
+                {"name": "qwen2.5:3b", "size": 100, "digest": "installed-digest"}]})
+        payload = json.loads(request.content)
+        assert payload["format"] == schema
+        assert payload["options"]["temperature"] == 0
+        return httpx.Response(200, json={"done": True, "message": {"content": '{"passed":true}'},
+                                         "prompt_eval_count": 30, "eval_count": 6})
+
+    mock_ollama(monkeypatch, handler)
+    turn = Session().new_turn()
+    llm = OllamaLLM(Settings(), response_schema=schema, usage_sink=lambda turn, item: usage.append((turn, item)))
+    assert asyncio.run(llm.generate(MESSAGES, turn)) == '{"passed":true}'
+    assert usage == [(turn, OllamaUsage("qwen2.5:3b", "installed-digest", 30, 6))]
+
+
+def test_ollama_usage_stream_final_only(monkeypatch):
+    from voiceresolve.providers.ollama import OllamaUsage
+
+    def handler(request):
+        if request.url.path == "/api/tags":
+            return local_models()
+        chunks = [
+            {"done": False, "message": {"content": "Hi"}, "eval_count": 1},
+            {"done": True, "message": {"content": ""}, "prompt_eval_count": 17, "eval_count": 3},
+        ]
+        return httpx.Response(200, text="\n".join(json.dumps(chunk) for chunk in chunks))
+
+    mock_ollama(monkeypatch, handler)
+    usage = []
+    turn = Session().new_turn()
+    llm = OllamaLLM(Settings(), usage_sink=lambda turn, item: usage.append(item))
+
+    async def collect():
+        return "".join([part async for part in llm.stream_generate(MESSAGES, turn)])
+
+    assert asyncio.run(collect()) == "Hi"
+    assert usage == [OllamaUsage("qwen2.5:3b", None, 17, 3)]

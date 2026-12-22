@@ -15,6 +15,7 @@ class WhisperSTT:
         settings.validate_local_policy()
         self.settings = settings
         self._model = None
+        self.model_revision: str | None = None
         self._lock = Lock()
         self._inference_lock = asyncio.Lock()
 
@@ -53,6 +54,18 @@ class WhisperSTT:
                     ))
                 if not (model_path / "tokenizer.json").is_file():
                     raise ValueError("Local Whisper model must include tokenizer.json")
+                # Cached Hugging Face snapshots carry the immutable revision in their directory name.
+                if model_path.parent.name == "snapshots":
+                    self.model_revision = model_path.name
+                else:
+                    import hashlib
+                    digest = hashlib.sha256()
+                    for name in ("config.json", "tokenizer.json", "model.bin"):
+                        candidate = model_path / name
+                        if candidate.is_file():
+                            with candidate.open("rb") as source:
+                                digest.update(name.encode() + hashlib.file_digest(source, "sha256").digest())
+                    self.model_revision = "sha256:" + digest.hexdigest()
                 self._model = WhisperModel(
                     str(model_path),
                     device=self.settings.stt_device,

@@ -83,3 +83,103 @@ Ollama model availability was verified in Step 05. Microphone permission and dev
 - The gateway creates unique rooms and restricted user tokens; the browser never receives the API secret. Session events require the session capability and contain transcript text locally.
 - On idle, slow response, connection loss or session limit, the worker and room terminate and the page returns to ready state. If the gateway exits, restart it and begin a new call.
 - Run `npm test --prefix web` and `python -m pytest -q`. The optional headless browser smoke test is documented in README.md.
+
+## Steps 19–20
+
+- Activate the virtual environment, set PYTHONPATH=src and run `python -m voiceresolve.agentbench validate` to verify all registered manifests, JSONL cases and WAV files.
+- Use `python -m voiceresolve.agentbench show voice-hinglish --version 1.0.0 --split held_out --limit 2` to inspect labels; use the existing play CLI for WAV assets.
+- A checksum mismatch means a versioned file differs from its registered content. Restore the original versioned file or create and register a new release; do not alter checksums merely to make validation pass.
+- Use `python -m voiceresolve.agentbench register PATH_TO_MANIFEST` for a validated immutable release. An identical registration is idempotent. Run the synthetic builder with a new version for intentional fixture changes.
+- The datasets are synthetic and already generated. Provider evaluation runs and metrics are introduced in later Phase 3 steps.
+
+## Steps 21–22
+
+- Run `python -m voiceresolve.agentbench replay voice-en --case en-refund-status` for a deterministic provider wiring check. The default fake mode uses actual local VAD and requires no Ollama or LiveKit service for offline replay.
+- Use `--providers local` with a cached Whisper model and running Ollama. A failed provider is recorded with its exception type; subsequent context turns are skipped. The CLI exits nonzero for failures or all-skipped runs. `--output PATH` preserves the JSON report.
+- For WebRTC, ensure the loopback LiveKit URL and credentials match the running development server; select single-audio cases using `--input audio`. Each case owns an isolated room and cleans up participants and room.
+- Inspect `transcript_quality_measured`, sample counts and null values. Fake WER/CER reflects scripted transcripts. Empty normalized references have undefined individual rates, with insertion counts retained in aggregate totals.
+- Use `vad-metrics WAV --speech-interval-ms START END` with independently established source-region labels or `--reference-silence` for confirmed silence. Track-end decisions and silence timeout decisions have different observed hangovers; WebRTC timings use the received media timeline.
+
+## Steps 23–24
+
+- Use `replay ... --fail-on-assertion` for an explicit hard-check gate. The deliberate fake memory case exits 1 while preserving the report. A completed runtime status alone indicates execution, and the evaluation verdict adds semantic and hard-check status.
+- Use `calibrate --judge-model qwen2.5:3b --output PATH` with installed local Ollama. A nonzero exit records calibration failure. Export `calibration-examples` for human review and pass the completed reviewer/labels object with `--reviewed-labels`. An unqualified calibration cannot authorize a semantic pass. The current Qwen 3B measurements failed qualification.
+- Enable scoring explicitly with `replay ... --judge local --judge-model MODEL --calibration PATH`. Missing, invalid or model-mismatched calibration and unavailable judges must leave semantic verdicts unjudged. The judge cannot override hard failures.
+- Use `--output PATH` to persist a local JSON report. The report includes case data, replies, transcripts and event metadata. Keep reports within the intended evaluation workspace, especially for consented recordings.
+- Inspect `latency` and `usage` at turn and run levels. Distinguish first synthesized audio, first queued WebRTC frame, first received non-silent PCM and physical audible playback. Filler-first source frames are labeled. For a controlled no-filler smoke, set VOICE_LIVE_FILLER_DELAY_MS=0.
+- Runtime and judge token counts are kept separate; inspect their sample counts before interpreting totals. External API cost is zero for the local-only profile. Local compute cost is null.
+
+## Steps 25–28
+
+- Use `experiment config/agentbench/context-comparison.json` for real local development comparison, and `compare EXPERIMENT_ID` to inspect matched configurations. Only one chat model was installed at implementation time; the supplied plan compares two context lengths. Use an alternative installed chat model in a variant's `llm_model` override for model comparisons.
+- Run `experiments` and `experiment-show EXPERIMENT_ID` to list or inspect persisted results. The default SQLite store is under output/agentbench; do not remove it if you need the run traces. The CLI `--store PATH` and dashboard AGENTBENCH_STORE setting can target another database.
+- Launch the dashboard through Streamlit on loopback. Install the optional dashboard dependency using `pip install -e '.[dashboard]'` if needed. Select the saved experiment and filter variants/languages/case failures. It reads the existing store without running a model.
+- `gate EXPERIMENT_ID` exits 0 for passed hard checks, 1 for a failure, and 2 for incomplete/skipped evidence. The optional `--require-judged` checks semantic verdict availability. Pass a compatible stored baseline ID and regression tolerances for matched quality or latency gating.
+- The GitHub Actions workflow runs a credential-free fake development smoke suite on PRs and a held-out fake suite at 02:00 UTC on the default branch. It also expects the deliberate memory regression to fail and retains output artifacts. Run the real local held-out plan separately with the installed local STT, Ollama and TTS providers; no cloud services are required.
+- Generate a Markdown experiment report with `report EXPERIMENT_ID --output PATH`. Held-out data should remain reserved for independent evaluation. Review real WER, CER and unjudged semantic outcomes before making a model-quality claim.
+
+## Step 29
+
+- Use `python -m voiceresolve.agentbench quota` to inspect today's reserved real-provider cases and the current UTC month's external spend reservation. The same project ledger is used by replay, calibration and experiment runs, even when specifying a different result-store path.
+- Add `--dry-run` to `replay`, `calibrate` or `experiment` to validate selections and preview admission. Exit 0 is an allowed snapshot; exit 1 is a blocked plan. No provider connection or reservation is made, and actual admission rechecks the balance.
+- A real execution under an exhausted limit exits nonzero before inference. Set EVAL_DAILY_CASE_LIMIT in the environment; the default is 20, and 0 disables real evaluation. A lower command-scoped limit can demonstrate rejection without changing the permanent configuration.
+- Reservations charge the whole admitted workload against its UTC day, including failures and process interruptions. A new UTC day has its own balance. Missing local LiveKit credentials are skipped before any real evaluation reservation.
+- Keep the persistent quota ledger at output/agentbench/quota.sqlite3. It is separate from results.sqlite3. If the ledger is unavailable, real execution fails closed. Previous runs recorded before Step 29 do not appear in this ledger.
+- The configured external monthly budget must be zero in the local-only profile. Dry-run and actual execution reject cloud tags or invalid external settings; installed local provider availability is checked at execution. Local machine cost is unknown.
+
+## Phase 4 Steps 30–31
+
+- Install the optional business dependencies with `pip install -e '.[business]'`. Start the dedicated local PostgreSQL cluster with `bash scripts/business_db.sh start`; use `bash scripts/business_db.sh env` to inspect the two DSN exports. The script uses a private Unix socket and never stops another PostgreSQL cluster.
+- Set VOICE_BUSINESS_ADMIN_DSN for trusted provisioning and VOICE_BUSINESS_DSN for the restricted API role. Run `python -m voiceresolve.business migrate`, then `seed-demo` only if the private credential file does not exist. Reruns preserve existing rows and token hashes. Use `rotate-token` to recover a lost credential through the trusted local operator.
+- API server: `python -m voiceresolve.business serve --port 8000`. Docs are available on loopback at /docs. Bearer tokens are distinct per tenant/principal; use the private synthetic demo credential file to invoke the endpoints. Keep it out of source control and logs.
+- HTTP 401 means the requested tenant/token could not be authenticated; 404 deliberately covers absent and other-customer records. HTTP 403 covers tenant feature or role restrictions. HTTP 409 on ticket creation indicates a conflicting reuse of an idempotency key. Repeat an identical support ticket request with the original key to retrieve the same ticket.
+- `python -m voiceresolve.business check` verifies the restricted runtime role and RLS table configuration. Stop the local cluster with `bash scripts/business_db.sh stop`; the persisted demo data remains under output/business.
+- Real business voice integration begins in the planned later MCP/tool and workflow steps. Existing voice and evaluation functionality can be used independently.
+
+## Phase 4 Steps 32–33
+
+- Start the dedicated PostgreSQL cluster, set its admin/runtime DSNs, and run `python -m voiceresolve.business migrate` to upgrade to schema 2. The prior business rows and identities are preserved.
+- Run `policy-ingest config/policies/commerce.json` and `policy-ingest config/policies/fintech.json` using your trusted local admin connection. The default embedding model is the existing installed local `nomic-embed-text:v1.5`, selected by VOICE_POLICY_EMBEDDING_MODEL or the CLI --embedding-model flag. A matching re-ingestion is idempotent. Different source text under the same document/version is rejected.
+- Use the business server and authenticated POST `/v1/tenants/{tenant}/policies/search` with the query and optional locale, category, effective date, result limit (1–8) and max_hops (1–2). Customer access excludes staff sources and nested chunk/vector data. References cannot cross the scoped catalog.
+- `status: escalate` with no citations indicates missing relevant evidence. HTTP 409 signals missing/mismatched embeddings or a corpus exceeding the bounded local index; 503 means embedding service unavailable. Re-ingest the matching model revision before retrying an incomplete index. Use the source excerpt and revision in a later tool response.
+- Use `policy-benchmark config/policies/retrieval-benchmark.json --output output/business/policy-benchmark.json` to repeat the small matched development comparison. It reads the existing ignored demo credentials file; no raw bearer credentials appear in the results.
+
+## Phase 4 Steps 34–35
+
+- Install the updated business extra (`pip install -e '.[business]'`), start the private PostgreSQL cluster, set its runtime DSN and verify the schema with `python -m voiceresolve.business check`. The private demo credentials and indexed policies from the preceding steps are reused.
+- Use `mcp-list --tenant commerce --principal customer-1` and `mcp-call --tenant commerce --principal customer-1 orders.get --arguments '{"record_id":"VR-4812"}'` under the business module to test actual MCP stdio transport. The standalone `mcp-server` command is intended for a local MCP client with that tenant/principal configuration. Tool failures return exit 1 and a structured sanitized error.
+- Use `workflow --tenant commerce --principal customer-1 "Check order VR-4812"` for LangGraph JSON output. Missing references clarify; unauthorized requests deny; missing evidence or provider failure escalates. Review the nodes, tool trace, citations and status. Remote LangSmith tracing is disabled.
+- An explicit support-ticket request prompts for confirmation by default. Enable a specific local workflow invocation with `--allow-ticket-create --request-id ID` for the synthetic mutation. Retry identical content with the same ID to recover the same durable ticket. A different payload for that ID is rejected. Use the separate approval and recovery commands in Step 36 for staged proposals.
+- Add `--business-tenant commerce --business-principal customer-1` to local `chat` or `voice` for the authenticated read-only voice agent. The credential file path can be overridden with `--business-credentials`. The local voice output includes the scoped business result. Existing browser/WebRTC sessions retain their existing identity mode.
+
+## Phase 4 Steps 36–37
+
+- Apply schema v3 with the existing admin DSN and verify the runtime role using `python -m voiceresolve.business check`.
+- Use `workflow --request-id ID` to stage a ticket, `workflow-status` to inspect its latest checkpoint, `workflow-approve` or `workflow-reject` to record the decision, and `workflow-resume` to execute or recover. Every command requires the originating tenant/principal and its active credential. The optional approval fingerprint binds the decision to the reviewed proposal.
+- A checkpoint phase of `executing` or `recovery_required` indicates an uncertain ticket outcome. Resume with the original request ID and credential. The recovery path reconciles before retrying. If recovery or attempt limits are exhausted, inspect the existing ticket through authorized support procedures before taking further action.
+- Keep the local PostgreSQL data directory protected; checkpoints contain customer query and scoped evidence. The runtime role has append-only checkpoint permissions. A concurrent invocation of the same request may report `workflow_busy`.
+- Use the limits listed in the [Steps 36–37 acceptance commands](README.md#steps-3637-developer-acceptance). Request-level counters persist across process restarts. The local agent session imposes the distinct turn cap. A command-scoped lower limit can demonstrate each escalation without altering permanent configuration.
+
+## Phase 4 Steps 38–40
+
+- Select the deterministic specialist challenger with `workflow --variant specialist` or local chat/voice `--business-variant specialist`. A successful answer uses an additional read and the shared tool cap. Resume with the same variant saved in the checkpoint.
+- Run the matched development suite with `python -m voiceresolve.agentbench business-eval config/agentbench/business-phase4.json --dry-run`, then execute with `--output output/agentbench/phase4-business-eval.json`. A nonzero result indicates failed assertions or blocked admission. Use the smaller case or suite filters if daily admission limits prevent a full run.
+- Apply schema v4 using the trusted local admin DSN. Use `provider-usage --tenant TENANT --principal PRINCIPAL` to view scoped capability policy and usage; tenant admins see activity from their tenant. The `provider-set --tenant TENANT --capability embedding|stt|tts --enable|--disable` operation requires the admin DSN. Restore a demo capability after a temporary acceptance test.
+- An unavailable or disabled business provider fails before inference. A reserved event with no terminal event indicates an interrupted or unresolved call; it is retained as pending. No external provider is enabled by these local capability switches. See the [acceptance commands](README.md#steps-3840-developer-acceptance).
+
+## Phase 5 Steps 41–42
+
+- Use `python -m voiceresolve.telephony codec-roundtrip INPUT OUTPUT --codec PCMU|PCMA` to inspect narrowband codec packetization and reconstruction. The output is 8 kHz mono PCM16 with optional final-frame padding.
+- For the controlled loopback test, use `simulate INPUT OUTPUT --dial 7001 --codec PCMU --providers fake`. Use `--providers local` to exercise the installed speech and generative adapters. Extension 7002 routes to fintech, and an unmapped extension returns SIP 404.
+- The separate `serve` and `probe` commands bind/use 127.0.0.1; no LiveKit credentials or telephone carrier provisioning is required. Stop the server with Ctrl-C. Routes are read from `config/telephony/inbound-routes.json` or an explicit `--routes` path. The listener uses the shared local concurrency slots and call duration/idle limits.
+- SIP 486 indicates an exhausted session limit, SIP 488 indicates an unacceptable codec or SDP, and SIP 481 indicates a dialog/transaction mismatch. Pending cancelled or timed out calls release their media and slot. A local caller can retain the explicitly requested reply WAV; the listener itself does not record the call.
+- The Phase 5 local SIP acceptance uses the controlled UDP transport. Real PSTN delivery, public SIP security, outbound authorization and later recording/notification workflows require the scheduled subsequent integration steps. See the [Steps 41–42 acceptance commands](README.md#steps-4142-developer-acceptance).
+
+## Phase 5 Steps 43–44
+
+- Apply additive schema v5 with the existing trusted business admin DSN. The authorized outbound CLI uses a staff credential, explicitly approved extension and stable request ID. Keep one request ID per intended call. A repeat returns the existing call record and never places a new SIP call. Use a new request ID for a different intended operation.
+- `outbound-status --tenant TENANT --principal PRINCIPAL --request-id ID` inspects the lifecycle. `--call-id UUID` supports tenant admins inspecting calls by ID. `outbound-cancel` requests cancellation for active calls; the live worker polls and records its teardown. Final calls cannot be cancelled or rewritten.
+- A process interruption can leave an uncertain nonterminal call. Inspect its journal, reconcile via a trusted provider event, and avoid issuing an unrelated new request to retry the same call before reconciliation. Automatic callback/job recovery is scheduled in later Phase 5 steps.
+- Generate a private tenant webhook key file with `webhook-keygen` and start `python -m voiceresolve.business serve --port 8000 --webhook-keys output/telephony/webhook-keys.json`. Store signing keys privately and reuse the existing file. An unconfigured endpoint returns 503. A bad signature or stale timestamp returns 401; oversized request returns 413; invalid signed event schema returns 422; event-ID/payload conflict returns 409. The signed tenant must own the call, otherwise it returns 404.
+- `webhook-send` produces synthetic signed events only to the loopback HTTP endpoint; `--tamper` or a stale `--timestamp` demonstrates rejection. A fresh authentic duplicate is acknowledged, with no repeated lifecycle transition. Terminal/late conflicting callbacks are recorded as ignored. The local custom signature convention is intended for the simulator; subsequent carrier adapters will need their own authenticated verification.
+- See the [Steps 43–44 acceptance commands](README.md#steps-4344-developer-acceptance).

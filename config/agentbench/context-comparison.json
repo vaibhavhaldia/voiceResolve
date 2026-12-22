@@ -1,0 +1,33 @@
+{
+  "name": "context-comparison",
+  "split": "dev",
+  "adapter": "offline",
+  "providers": "local",
+  "variants": [
+    {
+      "name": "full-context",
+      "overrides": {
+        "llm_model": "qwen2.5:3b",
+        "max_context_turns": 6
+      }
+    },
+    {
+      "name": "one-turn-context",
+      "overrides": {
+        "llm_model": "qwen2.5:3b",
+        "max_context_turns": 1
+      }
+    }
+  ],
+  "datasets": [
+    {
+      "id": "voice-en",
+      "version": "1.0.0",
+      "cases": [
+        "en-memory-order-reference",
+        "en-memory-payment-reference",
+        "en-refund-status"
+      ]
+    }
+  ]
+}

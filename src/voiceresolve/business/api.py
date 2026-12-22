@@ -1,0 +1,160 @@
+"""Versioned local business HTTP API. All operations authenticate at the repository boundary."""
+
+import asyncio
+from contextlib import asynccontextmanager
+from dataclasses import asdict
+from typing import Annotated, Literal
+
+from fastapi import Depends, FastAPI, Header, Query, Request, Response
+from fastapi.exceptions import RequestValidationError
+from fastapi.responses import JSONResponse
+from fastapi.security import HTTPAuthorizationCredentials, HTTPBearer
+import psycopg
+
+from .database import Database
+from .service import BusinessError, BusinessService, ScopedRepository
+from .requests import TicketRequest, PolicyRequest
+from .policies.embedding import EmbeddingError, OllamaEmbedder
+from .policies.retrieval import retrieve
+from .provider_access import MeteredEmbedder, ProviderGate, usage_report
+
+
+
+def create_app(database: Database, *, policy_embedder=None, webhook_keys=None) -> FastAPI:
+    service = BusinessService(database)
+    bearer = HTTPBearer(auto_error=False)
+
+    @asynccontextmanager
+    async def lifespan(_app):
+        database.check()
+        yield
+
+    app = FastAPI(title="VoiceResolve Business API", version="1.0.0", lifespan=lifespan)
+
+    @app.exception_handler(BusinessError)
+    async def business_error(_request: Request, error: BusinessError):
+        headers = {"WWW-Authenticate": "Bearer"} if error.status == 401 else None
+        return JSONResponse(status_code=error.status, content={"error": error.code}, headers=headers)
+
+    @app.exception_handler(RequestValidationError)
+    async def validation_error(_request: Request, _error: RequestValidationError):
+        return JSONResponse(status_code=422, content={"error": "invalid_request"})
+
+    @app.exception_handler(psycopg.Error)
+    async def database_error(_request: Request, _error: psycopg.Error):
+        return JSONResponse(status_code=503, content={"error": "business_unavailable"})
+
+    @app.exception_handler(EmbeddingError)
+    async def embedding_error(_request: Request, _error: EmbeddingError):
+        return JSONResponse(status_code=503, content={"error": "policy_embedding_unavailable"})
+
+    def repository(tenant_id: str, auth: Annotated[HTTPAuthorizationCredentials | None, Depends(bearer)]):
+        if auth is None or auth.scheme.lower() != "bearer":
+            raise BusinessError(401, "unauthorized")
+        with service.authenticated(tenant_id, auth.credentials) as repo:
+            yield repo
+
+    Repo = Annotated[ScopedRepository, Depends(repository, scope="function")]
+    Limit = Annotated[int, Query(ge=1, le=100)]
+    Offset = Annotated[int, Query(ge=0, le=100000)]
+
+    @app.get("/healthz")
+    def health():
+        database.check()
+        return {"status": "ok"}
+
+    @app.get("/v1/tenants/{tenant_id}/me")
+    def me(repo: Repo):
+        return asdict(repo.actor)
+
+    @app.get("/v1/tenants/{tenant_id}/settings")
+    def settings(repo: Repo):
+        return asdict(repo.settings())
+
+    @app.get("/v1/tenants/{tenant_id}/customers")
+    def customers(repo: Repo, limit: Limit = 50, offset: Offset = 0):
+        return {"items": repo.list("customers", limit=limit, offset=offset)}
+
+    @app.get("/v1/tenants/{tenant_id}/customers/{customer_id}")
+    def customer(customer_id: str, repo: Repo):
+        return repo.get("customers", customer_id)
+
+    @app.get("/v1/tenants/{tenant_id}/customers/{customer_id}/{resource}")
+    def customer_records(customer_id: str, resource: Literal["orders", "payments", "refunds", "tickets"],
+                         repo: Repo, limit: Limit = 50, offset: Offset = 0):
+        return {"items": repo.list(resource, customer_id, limit=limit, offset=offset)}
+
+    @app.get("/v1/tenants/{tenant_id}/orders/{order_id}")
+    def order(order_id: str, repo: Repo):
+        return repo.get("orders", order_id)
+
+    @app.get("/v1/tenants/{tenant_id}/payments/{payment_id}")
+    def payment(payment_id: str, repo: Repo):
+        return repo.get("payments", payment_id)
+
+    @app.get("/v1/tenants/{tenant_id}/refunds/{refund_id}")
+    def refund(refund_id: str, repo: Repo):
+        return repo.get("refunds", refund_id)
+
+    @app.get("/v1/tenants/{tenant_id}/support/tickets")
+    def tickets(repo: Repo, customer_id: str | None = None, limit: Limit = 50, offset: Offset = 0):
+        return {"items": repo.list("tickets", customer_id, limit=limit, offset=offset)}
+
+    @app.get("/v1/tenants/{tenant_id}/support/tickets/{ticket_id}")
+    def ticket(ticket_id: str, repo: Repo):
+        return repo.get("tickets", ticket_id)
+
+    @app.post("/v1/tenants/{tenant_id}/support/tickets", status_code=201)
+    def create_ticket(request: TicketRequest, response: Response, repo: Repo,
+                      idempotency_key: Annotated[str, Header(alias="Idempotency-Key", min_length=1, max_length=100)]):
+        result, created = repo.create_ticket(request.customer_id, request.subject,
+                                             request.description, idempotency_key)
+        response.status_code = 201 if created else 200
+        return result
+
+    @app.post("/v1/tenants/{tenant_id}/policies/search")
+    def search_policy(request: PolicyRequest, repo: Repo,
+                      auth: Annotated[HTTPAuthorizationCredentials | None, Depends(bearer)]):
+        gate = ProviderGate(lambda: service.authenticated(repo.actor.tenant_id, auth.credentials))
+        adapter = policy_embedder if policy_embedder is not None else OllamaEmbedder.from_env()
+        return retrieve(repo, MeteredEmbedder(gate, adapter), **request.model_dump())
+
+    @app.get("/v1/tenants/{tenant_id}/provider-usage")
+    def provider_usage(repo: Repo, limit: Limit = 20):
+        return usage_report(repo, limit=limit)
+
+    @app.post("/v1/tenants/{tenant_id}/telephony/webhooks/sip-local")
+    async def sip_webhook(tenant_id: str, request: Request):
+        from ..telephony.webhooks import MAX_BODY, ingest
+        if webhook_keys is None:
+            raise BusinessError(503, "webhook_not_configured")
+        def header(name):
+            values = request.headers.getlist(name)
+            if len(values) != 1:
+                raise BusinessError(401, "webhook_unauthorized")
+            return values[0]
+        key_id = header("x-voice-key-id")
+        timestamp = header("x-voice-timestamp")
+        signature = header("x-voice-signature")
+        body = bytearray()
+        async for chunk in request.stream():
+            if len(body) + len(chunk) > MAX_BODY:
+                raise BusinessError(413, "webhook_body_too_large")
+            body.extend(chunk)
+        return await asyncio.to_thread(ingest, database, webhook_keys, tenant_id,
+                                       key_id, timestamp, signature, bytes(body))
+
+    @app.get("/v1/tenants/{tenant_id}/telephony/calls/{call_id}")
+    def call_status(call_id: str, repo: Repo):
+        from ..telephony.calls import report
+        return report(repo, call_id=call_id)
+
+    @app.post("/v1/tenants/{tenant_id}/telephony/calls/{call_id}/cancel")
+    def call_cancel(call_id: str, repo: Repo):
+        from ..telephony.calls import authorize, transition
+        authorize(repo)
+        row, applied = transition(repo._conn, repo.actor.tenant_id, call_id,
+                                  "cancel_requested", "operator", "operator_cancel")
+        return {"call_id": row["call_id"], "status": row["status"], "applied": applied}
+
+    return app

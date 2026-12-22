@@ -1,0 +1,13 @@
+{
+  "schema_version": 1,
+  "dataset_id": "voice-hi",
+  "version": "1.0.0",
+  "description": "Authored hi voice and text evaluation scenarios for a local support assistant without record access.",
+  "languages": [
+    "hi"
+  ],
+  "provenance": "Fictional authored references; synthesized on macOS 15.3.1 arm64 using installed Rishi/Lekha voices. Text labels are independent of model output.",
+  "cases_file": "cases.jsonl",
+  "cases_sha256": "9ab580529c531c57f1165dde24ca5b39c541b769fdf736a332a7ab764d1587c1",
+  "case_count": 24
+}

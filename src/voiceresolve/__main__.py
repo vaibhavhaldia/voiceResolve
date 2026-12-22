@@ -49,10 +49,17 @@ def main() -> None:
     voice.add_argument("--play", action="store_true", help="Play each synthesized reply")
     voice.add_argument("--stream", action="store_true", help="Stream Ollama text and synthesize sentence chunks")
     voice.add_argument("--system", default=SYSTEM_PROMPT)
+    for command in (chat, voice):
+        command.add_argument("--business-tenant", help="Opt into the authenticated business workflow")
+        command.add_argument("--business-principal", help="Principal from the local credential file")
+        command.add_argument("--business-variant", choices=("single", "specialist"), default="single")
+        command.add_argument("--business-credentials", type=Path, default=Path("output/business/demo-access.json"))
     generate.add_argument("--repeat", type=int, default=1)
     from .live.cli import add_commands
     add_commands(commands)
     args = parser.parse_args()
+    if args.command in {"chat", "voice"} and bool(args.business_tenant) != bool(args.business_principal):
+        parser.error("--business-tenant and --business-principal must be supplied together")
     if getattr(args, "repeat", 1) < 1:
         parser.error("--repeat must be positive")
     if args.command == "voice":
@@ -75,6 +82,27 @@ def main() -> None:
         raise SystemExit(f"{type(error).__name__}: {error}") from None
 
 
+def conversation_provider(args, settings):
+    from .contracts import Session
+    from .providers.ollama import OllamaLLM
+
+    if not getattr(args, "business_tenant", None):
+        return Session(), OllamaLLM(settings)
+    from .business.tools import BusinessTools, Credential
+    from .business.workflow import BusinessAgent
+    from .business.specialists import workflow_for
+
+    credential = Credential.load(args.business_credentials, args.business_tenant, args.business_principal)
+    toolkit = BusinessTools.from_credential(credential)
+    return Session(tenant_id=credential.tenant_id), BusinessAgent(
+        workflow_for(args.business_variant).from_settings(toolkit, settings))
+
+
+def business_result(provider):
+    result = getattr(provider, "last_result", None)
+    return {"business": result} if result is not None else {}
+
+
 def run_command(args: argparse.Namespace, settings: Settings) -> None:
     def emit(event):
         print(json.dumps(asdict(event)), file=sys.stderr)
@@ -93,16 +121,19 @@ def run_command(args: argparse.Namespace, settings: Settings) -> None:
     if args.command == "voice":
         from .audio import play, read_wav, record, write_wav
         from .context import Conversation
-        from .contracts import Event, Session
-        from .providers.ollama import OllamaLLM
+        from .contracts import Event
         from .providers.platform import PlatformTTS
         from .providers.whisper import WhisperSTT
 
         async def voice_turns():
             stt = WhisperSTT(settings)
-            llm = OllamaLLM(settings)
+            session, llm = conversation_provider(args, settings)
             tts = PlatformTTS(settings)
-            conversation = Conversation(Session(), args.system, settings.max_context_turns)
+            if args.business_tenant:
+                from .business.provider_access import MeteredSTT, MeteredTTS
+                gate = llm.workflow.toolkit.provider_gate
+                stt, tts = MeteredSTT(gate, stt, settings), MeteredTTS(gate, tts, settings)
+            conversation = Conversation(session, args.system, settings.max_context_turns)
             args.output_dir.mkdir(parents=True, exist_ok=True)
 
             async def receive_chunk(audio):
@@ -128,6 +159,7 @@ def run_command(args: argparse.Namespace, settings: Settings) -> None:
                     "turn": asdict(result.turn), "transcript": asdict(result.transcript),
                     "text": result.text, "output": str(output),
                     "duration_seconds": result.audio.duration_seconds,
+                    **business_result(llm),
                 }, ensure_ascii=False), flush=True)
                 if args.play:
                     started = perf_counter()
@@ -176,15 +208,12 @@ def run_command(args: argparse.Namespace, settings: Settings) -> None:
 
     if args.command == "chat":
         from .context import Conversation
-        from .contracts import Session
-        from .providers.ollama import OllamaLLM
-
         async def chat_turns():
-            provider = OllamaLLM(settings)
-            conversation = Conversation(Session(), args.system, settings.max_context_turns)
+            session, provider = conversation_provider(args, settings)
+            conversation = Conversation(session, args.system, settings.max_context_turns)
             for prompt in args.prompts:
                 reply = await conversation.reply(provider, prompt, emit)
-                print(json.dumps({"text": reply}, ensure_ascii=False))
+                print(json.dumps({"text": reply, **business_result(provider)}, ensure_ascii=False))
 
         asyncio.run(chat_turns())
         return

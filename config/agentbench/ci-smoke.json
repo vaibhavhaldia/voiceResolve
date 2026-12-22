@@ -1,0 +1,35 @@
+{
+  "name": "ci-smoke",
+  "split": "dev",
+  "adapter": "offline",
+  "providers": "fake",
+  "variants": [
+    {
+      "name": "scripted",
+      "overrides": {}
+    }
+  ],
+  "datasets": [
+    {
+      "id": "voice-en",
+      "version": "1.0.0",
+      "cases": [
+        "en-refund-status"
+      ]
+    },
+    {
+      "id": "voice-hi",
+      "version": "1.0.0",
+      "cases": [
+        "hi-refund-status"
+      ]
+    },
+    {
+      "id": "voice-hinglish",
+      "version": "1.0.0",
+      "cases": [
+        "hinglish-refund-status"
+      ]
+    }
+  ]
+}

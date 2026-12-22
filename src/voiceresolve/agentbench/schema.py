@@ -6,6 +6,8 @@ from pathlib import Path, PurePosixPath
 import re
 from typing import Literal
 
+from .metrics import validate_interval
+
 SCHEMA_VERSION = 1
 LANGUAGES = ("en", "hi", "hinglish")
 SPLITS = ("dev", "held_out")
@@ -25,8 +27,8 @@ def object_fields(value, required: set[str], label: str) -> dict:
     return value
 
 
-def string(value, label: str, *, allow_empty: bool = False) -> str:
-    if not isinstance(value, str) or (not allow_empty and not value.strip()):
+def string(value, label: str) -> str:
+    if not isinstance(value, str) or not value.strip():
         raise DatasetError(f"{label} must be a non-empty string")
     return value
 
@@ -40,7 +42,7 @@ def identifier(value, label: str) -> str:
 
 def version(value) -> str:
     value = string(value, "version")
-    if not re.fullmatch(r"(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)", value):
+    if not re.fullmatch(r"(0|[1-9][0-9]{0,8})\.(0|[1-9][0-9]{0,8})\.(0|[1-9][0-9]{0,8})", value):
         raise DatasetError("version must be a release in major.minor.patch form")
     return value
 
@@ -146,8 +148,8 @@ class AudioAsset:
         source = choice(data["source"], ("synthetic", "consented"), "audio source")
         voice = string(data["voice"], "voice") if data["voice"] is not None else None
         consent_ref = identifier(data["consent_ref"], "consent_ref") if data["consent_ref"] is not None else None
-        if source == "synthetic" and (voice is None or consent_ref is not None):
-            raise DatasetError("Synthetic audio requires voice metadata and no consent reference")
+        if source == "synthetic" and consent_ref is not None:
+            raise DatasetError("Synthetic audio must not carry a consent reference")
         if source == "consented" and consent_ref is None:
             raise DatasetError("Consented audio requires an opaque consent reference")
         path = relative_path(data["path"], "audio path")
@@ -172,6 +174,7 @@ class AudioInput:
     kind: Literal["audio"]
     reference_transcript: str
     audio: AudioAsset
+    speech_interval_ms: tuple[float, ...] | None = None
 
 
 def parse_input(data) -> TextInput | AudioInput:
@@ -181,9 +184,19 @@ def parse_input(data) -> TextInput | AudioInput:
         data = object_fields(data, {"kind", "text"}, "text input")
         return TextInput("text", string(data["text"], "input text"))
     if data.get("kind") == "audio":
-        data = object_fields(data, {"kind", "reference_transcript", "audio"}, "audio input")
-        return AudioInput("audio", string(data["reference_transcript"], "reference transcript"),
-                          AudioAsset.parse(data["audio"]))
+        fields = {"kind", "reference_transcript", "audio"}
+        if "speech_interval_ms" in data:
+            fields.add("speech_interval_ms")
+        data = object_fields(data, fields, "audio input")
+        reference = data["reference_transcript"]
+        if not isinstance(reference, str):
+            raise DatasetError("reference transcript must be a string")
+        audio = AudioAsset.parse(data["audio"])
+        try:
+            interval = validate_interval(data.get("speech_interval_ms"), audio.duration_seconds * 1000)
+        except ValueError as error:
+            raise DatasetError(str(error)) from error
+        return AudioInput("audio", reference, audio, interval)
     raise DatasetError("input kind must be text or audio")
 
 
@@ -197,7 +210,7 @@ class ToolExpectation:
         data = object_fields(data, {"name", "arguments"}, "tool expectation")
         if not isinstance(data["arguments"], dict):
             raise DatasetError("tool arguments must be an object")
-        return cls(identifier(data["name"], "tool name"), data["arguments"])
+        return cls(string(data["name"], "tool name"), data["arguments"])
 
 
 @dataclass(frozen=True)
@@ -218,7 +231,7 @@ class Expected:
         if not isinstance(facts, dict):
             raise DatasetError("required_facts must be an object")
         facts = {identifier(key, "fact key"): string(value, "fact value") for key, value in facts.items()}
-        state = identifier(data["workflow_state"], "workflow state") if data["workflow_state"] is not None else None
+        state = string(data["workflow_state"], "workflow state") if data["workflow_state"] is not None else None
         return cls(identifier(data["intent"], "intent"), identifier(data["outcome"], "outcome"),
                    string(data["answer_guidance"], "answer guidance"), facts,
                    tuple(ToolExpectation.parse(tool) for tool in array(data["expected_tools"], "expected_tools")),

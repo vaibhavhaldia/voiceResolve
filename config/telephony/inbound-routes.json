@@ -1,0 +1,7 @@
+{
+  "schema_version": 1,
+  "routes": {
+    "7001": "commerce",
+    "7002": "fintech"
+  }
+}

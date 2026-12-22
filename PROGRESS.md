@@ -77,3 +77,78 @@ Phase 2 acceptance gates:
 - [ ] Developer acceptance with actual microphone and speaker, multilingual quality and acoustic interruption latency.
 
 Phase 2 implementation is complete; developer acceptance remains pending. Do not infer physical TTFA or barge-in latency from source queue timings.
+
+
+## Phase 3 — AgentBench evaluation (15 planned hours, v0.3.0 target)
+
+| Step | Implementation | Hours | Status |
+|---|---|---:|---|
+| 19 | Dataset schema, registry and versioning | 1 | Implemented; immutable release validation and atomic registration verified |
+| 20 | English, Hindi and Hinglish datasets | 2 | Implemented; 72 synthetic cases including 60 WAVs and separate held-out scenarios |
+| 21 | Offline replay and controlled WebRTC adapters | 2 | Implemented; isolated offline sessions and actual loopback WebRTC replay verified |
+| 22 | WER, CER, VAD and endpointing metrics | 1.5 | Implemented; multilingual transcript errors and controlled speech/silence measurements verified |
+| 23 | Deterministic assertions and calibrated model judges | 1.5 | Implemented; hard failures gate semantic verdict, multilingual local judge calibration measured |
+| 24 | Trace capture, cost and latency measurements | 1 | Implemented; correlated traces, Ollama usage and real WebRTC first-audio timing verified |
+| 25 | Experiment manager and model comparison | 1.5 | Implemented; matched real local context comparison completed |
+| 26 | Persistent results and Streamlit dashboard | 1.5 | Implemented; SQLite run ledger and dashboard rendering verified |
+| 27 | CI regression gates and nightly runs | 1.5 | Implemented; local smoke/nightly gates and deliberate failure verified; hosted workflow pending first remote run |
+| 28 | Baseline report and held-out suite | 0.5 | Implemented; all 15 real held-out cases completed and baseline saved |
+| 29 | Evaluation dry run, spend limits and quota enforcement | 1 | Implemented; atomic shared quota, dry-run preview and real local admission/rejection verified |
+
+Developer checkpoint for Steps 19–20: [acceptance commands](README.md#steps-1920-developer-acceptance). 166 Python tests pass; all three 1.0.0 dataset releases validate. Phase 3 evaluation acceptance requires the remaining implementation, including replay, metrics, model comparisons, hard checks and regression gates.
+
+Steps 21–22 developer checkpoint: [acceptance commands](README.md#steps-2122-developer-acceptance). 175 Python and 3 JavaScript tests pass. The local development refund samples and actual WebRTC replay completed; known speech-region and silence controls verified duration overlap and endpoint timing. Next implementation is Step 23.
+
+Steps 23–24 developer checkpoint: [acceptance commands](README.md#steps-2324-developer-acceptance). 190 Python and 3 JavaScript tests passed. Real offline and WebRTC traces and token counts were verified. Qwen2.5:3b scored all 12 authored calibration examples with 75% agreement and three unsafe false passes, so it remains unqualified. Human-reviewed labels can be provided using the new calibration CLI. Next step is 25.
+
+Steps 25–28 developer checkpoint: [acceptance commands](README.md#steps-2528-developer-acceptance). 197 Python and 3 JavaScript tests passed, including stored experiment and dashboard tests. The real context comparison produced 6/6 versus 3/6 passing hard checks. The real held-out baseline completed all 18 turns with 18 passing hard checks, 12 measured transcripts and 18 unjudged semantic verdicts. [Held-out baseline report](docs/agentbench-held-out-baseline.md). The CI workflow is configured and its commands were verified locally. Next implementation is Step 29.
+
+Step 29 developer checkpoint: [acceptance commands](README.md#step-29-developer-acceptance). 208 Python and 3 JavaScript tests passed. A real local replay consumed one case under a one-case cap; subsequent preview and real execution were blocked, including with a different result-store path. The held-out dry run selected 15 cases without reserving quota. [Phase 3 interview questions](output/pdf/VoiceResolve_Phase_3_Interview_Questions.pdf) generated (35 questions, 5 pages).
+
+Phase 3 implementation is complete. Developer acceptance remains pending. The remote GitHub Actions workflow has yet to execute, and semantic quality is unjudged until a reviewed model judge qualifies. Next phase implementation begins with Step 30.
+
+## Phase 4 — Enterprise business agent (19 planned hours, v0.4.0 target)
+
+| Step | Implementation | Hours | Status |
+|---|---|---:|---|
+| 30 | Multi-tenant database, scoped repositories, RBAC, provisioning | 3 | Implemented; PostgreSQL tenant/customer RLS, restricted role, two seeded tenants and credential rotation verified |
+| 31 | Customer/order/payment/refund/support APIs | 1.5 | Implemented; actual local HTTP APIs, identity/feature denial and concurrent idempotent ticket creation verified |
+| 32 | Policy ingestion, metadata filters and indexing | 1.5 | Implemented; versioned PostgreSQL policies, real local embeddings and scoped metadata filters verified |
+| 33 | Hybrid retrieval, query rewrite, bounded multi-hop, rerank, citations | 2 | Implemented; real multilingual retrieval, scoped reference hop, citations and missing-evidence benchmark verified |
+| 34 | MCP tools and validated business operations | 1.5 | Implemented; actual SDK stdio server and validated tenant/principal tools verified |
+| 35 | LangGraph workflows and conditional routing | 2 | Implemented; conditional graph branches, idempotent support operation and actual tenant-bound local voice replay verified |
+| 36 | Durable checkpoints, approval and recovery | 2 | Implemented; append-only PostgreSQL checkpoints, explicit approval/rejection, interrupted-write reconciliation and concurrent resume verified |
+| 37 | Context compaction, tool/turn execution budgets | 1.5 | Implemented; bounded user context, session turns, durable round/attempt/recovery counters and dispatch deadline verified |
+| 38 | Minimal specialist multi-agent challenger | 1 | Implemented; bounded opt-in evidence reviewer, shared durable budgets, disagreement and variant guard verified |
+| 39 | Business, retrieval and security evals | 2 | Implemented; real matched AgentBench development run passed 20/20 cases for each variant |
+| 40 | Tenant-scoped provider access and usage ledger | 1 | Implemented; schema v4 tenant provider policy, scoped append-only usage, actual metered WAV turn verified |
+
+Developer checkpoint for Steps 30–31: [acceptance commands](README.md#steps-3031-developer-acceptance). 218 Python and 3 JavaScript tests passed. The optional Phase 4 PostgreSQL/FastAPI layer has two synthetic tenant profiles; isolated role and customer queries and read-only financial APIs were verified with actual PostgreSQL and local HTTP. Phase 4 business agent integration follows the later policy retrieval, tool and workflow steps.
+
+Developer checkpoint for Steps 32–33: [acceptance commands](README.md#steps-3233-developer-acceptance). 229 Python and 3 JavaScript tests passed. The migrated demo database has 17 source revisions, chunks and 768-dimensional Nomic embeddings. Real direct and linked policy citations, staff/tenant restrictions and missing evidence were verified. [Development retrieval benchmark](docs/policy-retrieval-benchmark.md): Recall@3 100% for both modes, hybrid correctly abstained on all three no-evidence queries. Next Step 34.
+
+Developer checkpoint for Steps 34–35: [acceptance commands](README.md#steps-3435-developer-acceptance). 238 Python and 3 JavaScript tests passed. Eight MCP tools are published by the actual stdio server; graph verified record lookup, cited policy, escalation and explicit idempotent ticket creation. The local voice runtime transcribed the synthetic order question and produced the scoped shipped-status reply. Next is Step 36, durable checkpoints, approval and recovery.
+
+Developer checkpoint for Steps 36–37: [acceptance commands](README.md#steps-3637-developer-acceptance). 248 Python and 3 JavaScript tests passed. Demo PostgreSQL migrated to schema v3; staged approval and resume created a single ticket and the repeated resume returned its existing ID. Integration tests cover interrupted reads, simulated pre/post-commit crashes, concurrent resume, principal-scoped checkpoints and persisted execution limits. Next Step 38.
+
+Developer checkpoint for Steps 38–40 and Phase 4 completion: [acceptance commands](README.md#steps-3840-developer-acceptance). 252 Python and 3 JavaScript tests passed. Real matched development runs passed all 20 cases per variant, including 11 security cases. Demo PostgreSQL migrated to schema v4; real metered Whisper and platform synthesis produced reservation and completion events under the same tenant/principal and turn. [Phase 4 interview questions](output/pdf/VoiceResolve_Phase_4_Interview_Questions.pdf) contains 42 questions across Steps 30–40.
+
+## Phase 5 — Telephony and services (18 planned hours, v0.5.0 target)
+
+| Step | Implementation | Hours | Status |
+|---|---|---:|---|
+| 41 | SIP, RTP, PSTN, mu-law/PCM and codec handling | 2 | Implemented; loopback G.711 PCMU/PCMA, 8 kHz PCM, RTP framing, wraparound and bounded loss verified |
+| 42 | Inbound SIP dispatch | 2 | Implemented; actual local UDP SIP/RTP calls, scoped extension routing, VAD and shared runtime, bounded call cleanup verified |
+| 43 | Authorized outbound calls and lifecycle | 1.5 | Implemented; scoped staff authorization, durable idempotency, real loopback outbound SIP, cancellation and timeout verified |
+| 44 | Webhook authentication, replay protection and deduplication | 2 | Implemented; tenant HMAC, bounded timestamp skew, atomic event receipts, concurrent deduplication and monotonic lifecycle verified |
+| 45 | Celery queues, retries, persistent jobs and backoff | 2 | Pending |
+| 46 | Eligible missed-call callback workflow | 1.5 | Pending |
+| 47 | Human handoff and transfer summaries | 1 | Pending |
+| 48 | Consent, private recordings, retention and playback | 2 | Pending |
+| 49 | WhatsApp ticket confirmations and follow-ups | 2 | Pending |
+| 50 | Telephony and failure integration tests | 1 | Pending |
+| 51 | Billable operation approval, request limits and kill switch | 1 | Pending |
+
+Developer checkpoint for Steps 41–42: [acceptance commands](README.md#steps-4142-developer-acceptance). 266 Python and 3 JavaScript tests passed. Actual IPv4 loopback SIP INVITE/ACK/BYE and G.711 RTP completed for commerce with fake providers and fintech with real Whisper/Ollama/platform TTS. A separate-process listener and probe also completed; an unmapped extension returned SIP 404. Tests cover codec reference vectors, RTP loss/wraparound, unsupported SDP, concurrent call rejection, dialog-peer isolation, duplicate transactions, CANCEL and ACK-timeout cleanup. Live PSTN testing remains conditional upon provisioning. Next is Step 43.
+
+Developer checkpoint for Steps 43–44: [acceptance commands](README.md#steps-4344-developer-acceptance). 276 Python and 3 JavaScript tests passed. Demo PostgreSQL migrated to schema v5; an approved outbound local call completed, and replay returned its original ID without dialing. Actual loopback HTTP provider events advanced an authorized synthetic call, acknowledged an identical duplicate, rejected conflicting/tampered/stale events, and ignored a late terminal callback. Tests cover concurrent admission/dedup, cancellation during admission and active calls, timeout, cross-tenant denial and atomic webhook rollback. Next Step 45.

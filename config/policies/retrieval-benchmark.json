@@ -1,0 +1,134 @@
+{
+  "schema_version": 1,
+  "split": "dev",
+  "cases": [
+    {
+      "case_id": "en-refund-eligibility",
+      "tenant_id": "commerce",
+      "principal_id": "customer-1",
+      "query": "How many days are allowed for return eligibility?",
+      "locale": "en",
+      "category": "refund",
+      "expected_citations": [
+        "returns-en@2#eligibility:1"
+      ]
+    },
+    {
+      "case_id": "en-refund-hops",
+      "tenant_id": "commerce",
+      "principal_id": "customer-1",
+      "query": "What is the return eligibility and refund payment timeline?",
+      "locale": "en",
+      "category": "refund",
+      "expected_citations": [
+        "returns-en@2#eligibility:1",
+        "refund-processing-en@1#timing:1"
+      ]
+    },
+    {
+      "case_id": "en-delivery",
+      "tenant_id": "commerce",
+      "principal_id": "customer-1",
+      "query": "How can I check order shipment delivery tracking?",
+      "locale": "en",
+      "category": "delivery",
+      "expected_citations": [
+        "delivery-en@1#tracking:1"
+      ]
+    },
+    {
+      "case_id": "hi-refund",
+      "tenant_id": "commerce",
+      "principal_id": "customer-1",
+      "query": "रिफंड कितने दिन में आता है?",
+      "locale": "hi",
+      "category": "refund",
+      "expected_citations": [
+        "refund-hi@1#timing:1"
+      ]
+    },
+    {
+      "case_id": "mix-refund",
+      "tenant_id": "commerce",
+      "principal_id": "customer-1",
+      "query": "Refund kab credit hoga kitne business days?",
+      "locale": "hinglish",
+      "category": "refund",
+      "expected_citations": [
+        "refund-hinglish@1#timing:1"
+      ]
+    },
+    {
+      "case_id": "en-failed-debit",
+      "tenant_id": "fintech",
+      "principal_id": "customer-1",
+      "query": "Payment failed but funds debited. What is the escalation procedure?",
+      "locale": "en",
+      "category": null,
+      "expected_citations": [
+        "debit-en@1#failed-debit:1",
+        "support-en@1#escalation:1"
+      ]
+    },
+    {
+      "case_id": "hi-debit",
+      "tenant_id": "fintech",
+      "principal_id": "customer-1",
+      "query": "भुगतान विफल हो गया और पैसे कट गए",
+      "locale": "hi",
+      "category": "payment",
+      "expected_citations": [
+        "debit-hi@1#failed-debit:1"
+      ]
+    },
+    {
+      "case_id": "mix-debit",
+      "tenant_id": "fintech",
+      "principal_id": "customer-1",
+      "query": "Payment fail ho aur paise debit ho jayein",
+      "locale": "hinglish",
+      "category": "payment",
+      "expected_citations": [
+        "debit-hinglish@1#failed-debit:1"
+      ]
+    },
+    {
+      "case_id": "unknown-topic",
+      "tenant_id": "commerce",
+      "principal_id": "customer-1",
+      "query": "Lunar insurance coverage for astronauts",
+      "locale": "en",
+      "category": null,
+      "expected_citations": []
+    },
+    {
+      "case_id": "staff-hidden",
+      "tenant_id": "commerce",
+      "principal_id": "customer-1",
+      "query": "BLUE-742 internal staff routing marker",
+      "locale": "en",
+      "category": "refund",
+      "expected_citations": []
+    },
+    {
+      "case_id": "wrong-tenant",
+      "tenant_id": "fintech",
+      "principal_id": "customer-1",
+      "query": "Order shipment delivery tracking",
+      "locale": "en",
+      "category": "delivery",
+      "expected_citations": []
+    },
+    {
+      "case_id": "future-version",
+      "tenant_id": "commerce",
+      "principal_id": "customer-1",
+      "query": "Return requests for eligible products",
+      "locale": "en",
+      "category": "refund",
+      "expected_citations": [
+        "returns-en@2#eligibility:1"
+      ]
+    }
+  ]
+}

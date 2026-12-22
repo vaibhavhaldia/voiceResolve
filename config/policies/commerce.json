@@ -1,0 +1,224 @@
+{
+  "tenant_id": "commerce",
+  "documents": [
+    {
+      "document_id": "returns-en",
+      "version": 1,
+      "title": "Commerce return and refund eligibility",
+      "source": "Synthetic VoiceResolve demo policy",
+      "locale": "en",
+      "category": "refund",
+      "audience": "customer",
+      "effective_from": "2020-01-01",
+      "effective_until": "2025-01-01",
+      "sections": [
+        {
+          "section_id": "eligibility",
+          "heading": "Return eligibility",
+          "text": "Return requests for eligible products must be submitted within 14 calendar days of delivery. Eligibility is confirmed after inspection. Keep the order reference and return receipt. For the refund payment timeline consult the refund processing policy.",
+          "references": [
+            {
+              "document_id": "refund-processing-en",
+              "section_id": "timing"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "document_id": "returns-en",
+      "version": 2,
+      "title": "Commerce return and refund eligibility",
+      "source": "Synthetic VoiceResolve demo policy",
+      "locale": "en",
+      "category": "refund",
+      "audience": "customer",
+      "effective_from": "2025-01-01",
+      "effective_until": null,
+      "sections": [
+        {
+          "section_id": "eligibility",
+          "heading": "Return eligibility",
+          "text": "Return requests for eligible products must be submitted within 7 calendar days of delivery. Eligibility is confirmed after inspection. Keep the order reference and return receipt. For the refund payment timeline consult the refund processing policy.",
+          "references": [
+            {
+              "document_id": "refund-processing-en",
+              "section_id": "timing"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "document_id": "returns-en",
+      "version": 3,
+      "title": "Commerce return and refund eligibility",
+      "source": "Synthetic VoiceResolve demo policy",
+      "locale": "en",
+      "category": "refund",
+      "audience": "customer",
+      "effective_from": "2099-01-01",
+      "effective_until": null,
+      "sections": [
+        {
+          "section_id": "eligibility",
+          "heading": "Return eligibility",
+          "text": "Future demo return request period is 30 calendar days.",
+          "references": []
+        }
+      ]
+    },
+    {
+      "document_id": "refund-processing-en",
+      "version": 1,
+      "title": "Commerce refund processing",
+      "source": "Synthetic VoiceResolve demo policy",
+      "locale": "en",
+      "category": "refund",
+      "audience": "customer",
+      "effective_from": "2025-01-01",
+      "effective_until": null,
+      "sections": [
+        {
+          "section_id": "timing",
+          "heading": "Approved refund timing",
+          "text": "After a return is approved, a refund normally takes 5 to 7 business days to be credited to the original payment method. Timing varies with the payment provider. If the credit remains pending after seven business days, open a support ticket using the order reference.",
+          "references": []
+        }
+      ]
+    },
+    {
+      "document_id": "delivery-en",
+      "version": 1,
+      "title": "Commerce order delivery",
+      "source": "Synthetic VoiceResolve demo policy",
+      "locale": "en",
+      "category": "delivery",
+      "audience": "customer",
+      "effective_from": "2025-01-01",
+      "effective_until": null,
+      "sections": [
+        {
+          "section_id": "tracking",
+          "heading": "Tracking a delivery",
+          "text": "Use the order reference to check shipment and delivery tracking. Delivery estimates are indicative. Contact support if a parcel is marked delivered but not received.",
+          "references": []
+        }
+      ]
+    },
+    {
+      "document_id": "payment-en",
+      "version": 1,
+      "title": "Commerce payment status",
+      "source": "Synthetic VoiceResolve demo policy",
+      "locale": "en",
+      "category": "payment",
+      "audience": "customer",
+      "effective_from": "2025-01-01",
+      "effective_until": null,
+      "sections": [
+        {
+          "section_id": "verification",
+          "heading": "Checking payments",
+          "text": "Provide the order or transaction reference when requesting payment status. A payment receipt should be retained for a support enquiry. Never share payment PINs or passwords.",
+          "references": []
+        }
+      ]
+    },
+    {
+      "document_id": "staff-refund-en",
+      "version": 1,
+      "title": "Commerce internal refund routing",
+      "source": "Synthetic VoiceResolve demo policy",
+      "locale": "en",
+      "category": "refund",
+      "audience": "staff",
+      "effective_from": "2025-01-01",
+      "effective_until": null,
+      "sections": [
+        {
+          "section_id": "staff-routing",
+          "heading": "Staff escalation marker",
+          "text": "Internal staff routing marker BLUE-742 is reserved for authorized support agents. Route unresolved refund reviews to the internal queue.",
+          "references": []
+        }
+      ]
+    },
+    {
+      "document_id": "refund-hi",
+      "version": 1,
+      "title": "कॉमर्स रिफंड नीति",
+      "source": "Synthetic VoiceResolve demo policy",
+      "locale": "hi",
+      "category": "refund",
+      "audience": "customer",
+      "effective_from": "2025-01-01",
+      "effective_until": null,
+      "sections": [
+        {
+          "section_id": "timing",
+          "heading": "रिफंड की अवधि",
+          "text": "वापसी की मंजूरी के बाद रिफंड मूल भुगतान माध्यम में सामान्यतः 5 से 7 कार्य दिवस में आता है। ऑर्डर संदर्भ रखें और देरी होने पर सहायता से संपर्क करें।",
+          "references": []
+        }
+      ]
+    },
+    {
+      "document_id": "delivery-hi",
+      "version": 1,
+      "title": "कॉमर्स डिलीवरी नीति",
+      "source": "Synthetic VoiceResolve demo policy",
+      "locale": "hi",
+      "category": "delivery",
+      "audience": "customer",
+      "effective_from": "2025-01-01",
+      "effective_until": null,
+      "sections": [
+        {
+          "section_id": "tracking",
+          "heading": "ऑर्डर ट्रैकिंग",
+          "text": "ऑर्डर नंबर से शिपमेंट और डिलीवरी की स्थिति देखें। सामान नहीं मिला तो सहायता से संपर्क करें।",
+          "references": []
+        }
+      ]
+    },
+    {
+      "document_id": "refund-hinglish",
+      "version": 1,
+      "title": "Commerce Hinglish refund policy",
+      "source": "Synthetic VoiceResolve demo policy",
+      "locale": "hinglish",
+      "category": "refund",
+      "audience": "customer",
+      "effective_from": "2025-01-01",
+      "effective_until": null,
+      "sections": [
+        {
+          "section_id": "timing",
+          "heading": "Refund kab milega",
+          "text": "Return approve hone ke baad refund original payment method mein aam taur par 5 se 7 business days mein credit hota hai. Delay ho to order reference ke saath support se contact karein.",
+          "references": []
+        }
+      ]
+    },
+    {
+      "document_id": "payment-hinglish",
+      "version": 1,
+      "title": "Commerce Hinglish payment policy",
+      "source": "Synthetic VoiceResolve demo policy",
+      "locale": "hinglish",
+      "category": "payment",
+      "audience": "customer",
+      "effective_from": "2025-01-01",
+      "effective_until": null,
+      "sections": [
+        {
+          "section_id": "verification",
+          "heading": "Payment verification",
+          "text": "Payment status check karne ke liye transaction reference ya order ID dein. Apna PIN ya password share na karein.",
+          "references": []
+        }
+      ]
+    }
+  ]
+}

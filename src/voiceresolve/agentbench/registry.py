@@ -92,17 +92,12 @@ def load_dataset(root: Path, entry: RegistryEntry) -> Dataset:
         raise DatasetError("Declared languages do not match the case languages")
 
     dataset = Dataset(manifest, path, tuple(cases))
-    scenario_splits: dict[str, str] = {}
-    asset_splits: dict[str, str] = {}
+    validate_splits((dataset,))
     for case in dataset.cases:
-        if scenario_splits.setdefault(case.scenario, case.split) != case.split:
-            raise DatasetError(f"Scenario crosses development and held-out splits: {case.scenario}")
         for turn in case.turns:
             if not isinstance(turn.input, AudioInput):
                 continue
             asset = turn.input.audio
-            if asset_splits.setdefault(asset.sha256, case.split) != case.split:
-                raise DatasetError(f"Identical audio crosses dataset splits: {asset.path}")
             audio_path = dataset.audio_path(turn.input)
             if sha256_file(audio_path) != asset.sha256:
                 raise DatasetError(f"Audio checksum mismatch: {asset.path}")
@@ -114,6 +109,21 @@ def load_dataset(root: Path, entry: RegistryEntry) -> Dataset:
             if metadata != (asset.sample_rate, asset.channels, asset.frame_count):
                 raise DatasetError(f"Audio metadata mismatch: {asset.path}")
     return dataset
+
+
+def validate_splits(datasets: tuple[Dataset, ...]) -> None:
+    """Keep scenario families and identical audio outside the opposing split."""
+    scenarios: dict[str, str] = {}
+    assets: dict[str, str] = {}
+    for dataset in datasets:
+        for case in dataset.cases:
+            if scenarios.setdefault(case.scenario, case.split) != case.split:
+                raise DatasetError(f"Scenario crosses development and held-out splits: {case.scenario}")
+            for turn in case.turns:
+                if isinstance(turn.input, AudioInput):
+                    checksum = turn.input.audio.sha256
+                    if assets.setdefault(checksum, case.split) != case.split:
+                        raise DatasetError(f"Identical audio crosses development and held-out splits: {turn.input.audio.path}")
 
 
 class DatasetRegistry:
@@ -144,67 +154,58 @@ class DatasetRegistry:
 
     def validate_all(self) -> tuple[Dataset, ...]:
         datasets = tuple(load_dataset(self.root, entry) for entry in self.entries())
-        # Translated versions of the same scenario must stay in the same split.
-        scenario_splits: dict[str, str] = {}
-        asset_splits: dict[str, str] = {}
-        for dataset in datasets:
-            for case in dataset.cases:
-                if scenario_splits.setdefault(case.scenario, case.split) != case.split:
-                    raise DatasetError(f"Scenario crosses registry splits: {case.scenario}")
-                for turn in case.turns:
-                    if isinstance(turn.input, AudioInput):
-                        checksum = turn.input.audio.sha256
-                        if asset_splits.setdefault(checksum, case.split) != case.split:
-                            raise DatasetError("Identical audio crosses registry splits")
+        validate_splits(datasets)
         return datasets
 
     def register(self, manifest_path: Path) -> RegistryEntry:
         """Register a new immutable version after complete asset validation."""
-        path = manifest_path.resolve()
-        if not path.is_relative_to(self.root):
-            raise DatasetError("Manifest must be inside the registry root")
-        manifest = Manifest.parse(read_json(path))
-        entry = RegistryEntry.parse({
-            "dataset_id": manifest.dataset_id, "version": manifest.version,
-            "manifest": path.relative_to(self.root).as_posix(), "manifest_sha256": sha256_file(path),
-        })
+        return self.register_many((manifest_path,))[0]
+
+    def register_many(self, manifests: tuple[Path, ...]) -> tuple[RegistryEntry, ...]:
+        """Validate all candidate releases and update the registry atomically."""
+        candidates = []
+        for manifest_path in manifests:
+            path = manifest_path.resolve()
+            if not path.is_relative_to(self.root):
+                raise DatasetError("Manifest must be inside the registry root")
+            manifest = Manifest.parse(read_json(path))
+            candidates.append(RegistryEntry.parse({
+                "dataset_id": manifest.dataset_id, "version": manifest.version,
+                "manifest": path.relative_to(self.root).as_posix(), "manifest_sha256": sha256_file(path),
+            }))
+        if not candidates:
+            raise DatasetError("At least one manifest is required")
         self.root.mkdir(parents=True, exist_ok=True)
         with (self.root / ".registry.lock").open("a") as lock:
             fcntl.flock(lock, fcntl.LOCK_EX)
             entries = self.entries() if self.path.exists() else ()
-            for existing in entries:
-                if (existing.dataset_id, existing.version) == (entry.dataset_id, entry.version):
-                    if existing != entry:
+            by_key = {(entry.dataset_id, entry.version): entry for entry in entries}
+            changed = False
+            for candidate in candidates:
+                key = (candidate.dataset_id, candidate.version)
+                if key in by_key:
+                    if by_key[key] != candidate:
                         raise DatasetError("Registered release is immutable; create a new version")
-                    load_dataset(self.root, existing)
-                    return existing
-            candidate = load_dataset(self.root, entry)
-            # Check the new release against existing splits before writing.
-            scenarios = {}
-            assets = {}
-            for dataset in (*[load_dataset(self.root, item) for item in entries], candidate):
-                for case in dataset.cases:
-                    if scenarios.setdefault(case.scenario, case.split) != case.split:
-                        raise DatasetError(f"Scenario crosses registry splits: {case.scenario}")
-                    for turn in case.turns:
-                        if isinstance(turn.input, AudioInput):
-                            checksum = turn.input.audio.sha256
-                            if assets.setdefault(checksum, case.split) != case.split:
-                                raise DatasetError("Identical audio crosses registry splits")
-            data = {"schema_version": SCHEMA_VERSION, "datasets": [
-                asdict(item) for item in sorted((*entries, entry), key=lambda item: (item.dataset_id, _release_key(item.version)))
-            ]}
-            temporary = None
-            try:
-                with tempfile.NamedTemporaryFile("w", encoding="utf-8", dir=self.root, delete=False) as output:
-                    temporary = Path(output.name)
-                    json.dump(data, output, ensure_ascii=False, indent=2)
-                    output.write("\n")
-                os.replace(temporary, self.path)
-            finally:
-                if temporary is not None:
-                    temporary.unlink(missing_ok=True)
-        return entry
+                else:
+                    by_key[key] = candidate
+                    changed = True
+            ordered = sorted(by_key.values(), key=lambda item: (item.dataset_id, _release_key(item.version)))
+            validate_splits(tuple(load_dataset(self.root, item) for item in ordered))
+            if changed:
+                data = {"schema_version": SCHEMA_VERSION, "datasets": [asdict(item) for item in ordered]}
+                temporary = None
+                try:
+                    with tempfile.NamedTemporaryFile("w", encoding="utf-8", dir=self.root, delete=False) as output:
+                        temporary = Path(output.name)
+                        json.dump(data, output, ensure_ascii=False, indent=2)
+                        output.write("\n")
+                        output.flush()
+                        os.fsync(output.fileno())
+                    os.replace(temporary, self.path)
+                finally:
+                    if temporary is not None:
+                        temporary.unlink(missing_ok=True)
+        return tuple(candidates)
 
 
 def _release_key(release: str) -> tuple[int, ...]:

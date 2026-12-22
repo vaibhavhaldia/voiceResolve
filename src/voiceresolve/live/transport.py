@@ -26,7 +26,8 @@ class AudioReceiver:
     """Accept one audio track from the expected participant in the scoped room."""
 
     def __init__(self, room: rtc.Room, identity: str, prefix: str, max_seconds: int,
-                 buffer_frames: int = 50, *, allow_stream: bool = False, continuous: bool = False) -> None:
+                 buffer_frames: int = 50, *, allow_stream: bool = False, continuous: bool = False,
+                 on_first_audio: Callable[[], None] = lambda: None) -> None:
         self._room = room
         self._identity = identity
         self._prefix = prefix
@@ -43,6 +44,7 @@ class AudioReceiver:
         self._streaming = False
         self._completion = asyncio.Event()
         self.first_audio = asyncio.Event()
+        self._on_first_audio = on_first_audio
         self.interrupted = False
         self._closed = False
         self.complete = False
@@ -126,6 +128,7 @@ class AudioReceiver:
                 if (samples is None and pcm and not self.first_audio.is_set()
                         and np.max(np.abs(np.frombuffer(pcm, dtype="<i2").astype(np.int32))) > 500):
                     self.first_audio.set()
+                    self._on_first_audio()
                 remaining -= len(pcm)
                 for chunk in framer.push(pcm):
                     self.buffer.put(chunk)
@@ -404,6 +407,7 @@ class StreamingPublisher:
 async def run_worker(
     settings: LiveSettings, scope: RoomScope, worker: VoiceWorker, on_connected: Callable[[], None],
     *, continuous: bool = False, on_reply: Callable[[VoiceReply], None] = lambda _: None,
+    reply_received: asyncio.Event | None = None,
 ):
     room = rtc.Room()
     config = worker.settings
@@ -500,6 +504,8 @@ async def run_worker(
             nonlocal active_task, publisher, last_result
             last_result = await active_task
             on_reply(last_result)
+            if reply_received is not None:
+                await reply_received.wait()
             active_task = None
             publisher = None
             return last_result
@@ -603,6 +609,8 @@ async def run_probe(
     settings: LiveSettings, scope: RoomScope, audio: Audio, max_seconds: int,
     *, silence_ms: int = 500, buffer_frames: int = 50,
     interrupt: Audio | None = None, interrupt_after: float = 0.25,
+    on_first_audio: Callable[[], None] = lambda: None,
+    on_reply_received: Callable[[], None] = lambda: None,
 ) -> Audio:
     if not 0 <= interrupt_after <= 10:
         raise ValueError("Interrupt delay must be between zero and ten seconds")
@@ -618,7 +626,8 @@ async def run_probe(
     audio = prepare(audio)
     interrupt = prepare(interrupt) if interrupt is not None else None
     room = rtc.Room()
-    receiver = AudioReceiver(room, "worker", "reply", max_seconds, buffer_frames, allow_stream=True)
+    receiver = AudioReceiver(room, "worker", "reply", max_seconds, buffer_frames, allow_stream=True,
+                             on_first_audio=on_first_audio)
     receivers = [receiver]
 
     async def collect(output):
@@ -635,6 +644,7 @@ async def run_probe(
                 result = await first
                 if receiver.interrupted:
                     raise RuntimeError("Reply interrupted")
+                on_reply_received()
                 return result
             await receiver.first_audio.wait()
             await asyncio.sleep(interrupt_after)

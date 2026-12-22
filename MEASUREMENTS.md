@@ -186,3 +186,203 @@ Both final transcripts exactly matched the English fixtures ("I want to check my
 The browser barge-in test completed only the delivery-address reply and showed the first response as interrupted. Both final transcripts matched. The stop timings refer to the source and track signaling, rather than audible speaker output. Temporary local test servers and browser sessions were shut down after testing. A first browser fixture began before microphone publishing completed; a longer leading pause fixed the test. A follow-up two-turn test found lingering DOM audio elements after unsubscription, which was corrected with explicit audio element pause, detachment and removal. The lifecycle rerun passed.
 
 Phase 2 implementation acceptance is verified with synthetic media and real local browser/worker integration. Developer testing with a human microphone, speakers, background noise, Hindi/Hinglish speech quality, audible first-audio and barge-in latency remains pending.
+
+
+## Phase 3 Steps 19–20 observed results
+
+166 Python tests passed (28 new AgentBench tests); the existing three JavaScript tests passed. All three version 1.0.0 releases passed schema, checksums, count, relative-path, split and audio metadata validation. An independent asset check confirmed positive PCM signal and 16 kHz mono PCM16 for every WAV.
+
+| Dataset | Audio cases / text cases | Development / held-out | Audio duration | Clip range |
+|---|---:|---:|---:|---:|
+| voice-en | 20 / 4 | 19 / 5 | 66.20 s | 1.65–5.48 s |
+| voice-hi | 20 / 4 | 19 / 5 | 66.08 s | 1.63–4.90 s |
+| voice-hinglish | 20 / 4 | 19 / 5 | 62.87 s | 2.15–4.65 s |
+
+Total: 72 cases, 60 WAV assets (approximately 195.15 seconds of synthetic speech), 24 text turns and 9 multi-turn cases. Re-registering the existing releases was verified to be idempotent. Tests reject immutable-release changes, corrupted manifests/cases/audio, mismatched metadata, unsafe paths, duplicate IDs, split leakage and invalid batch registration.
+
+A manual smoke test on the three development refund-status WAVs used the existing local Faster-Whisper small CPU/INT8 provider. The English hypothesis matched the reference exactly. The Hindi hypothesis changed the word for refund and other spellings; Hinglish was detected as Hindi and the English code-switched words were rendered incorrectly in Devanagari. These are quality observations from three synthetic examples, not formal WER/CER results or a held-out baseline. All references remain independently authored; no output was used to modify ground truth. Formal replay/scoring and model comparison are future Phase 3 steps.
+
+## Phase 3 Steps 21–22 observed results
+
+175 Python and 3 JavaScript tests passed. All 57 development cases (66 turns, including 48 audio turns) completed using fake offline providers and real Silero VAD. Every development audio turn produced a detected endpoint; fake transcripts came from the fixture.
+
+The following three synthetic development refund clips completed with local Whisper small CPU/INT8, Ollama qwen2.5:3b and platform TTS.
+
+| Language | Word errors / words | WER | Character errors / characters | CER |
+|---|---:|---:|---:|---:|
+| English | 0 / 7 | 0.0% | 0 / 26 | 0.0% |
+| Hindi | 3 / 7 | 42.9% | 6 / 28 | 21.4% |
+| Hinglish | 2 / 6 | 33.3% | 15 / 28 | 53.6% |
+
+All three offline utterances ended at track end. Real local LiveKit replay of the English refund clip completed with both fake providers and local providers. With real providers the final transcript matched the reference (WER/CER zero), speech onset was observed at 64 ms, speech end at 2,272 ms and endpoint at 2,784 ms (512 ms observed hangover). The probe collected 6,140 ms of reply audio. Media-domain offsets vary across runs.
+
+The controlled English source clip was inserted at 500 ms with a reference region ending at 2,719.3125 ms. Real Silero observed onset at 512 ms, end at 2,720 ms and endpoint at 3,232 ms. Against the inserted-region boundaries, precision was 99.97%, recall 99.46%, F1 99.71%, and endpoint delay 512.69 ms. A two-second digital-silence control produced zero false-positive duration and 2,000 ms true-negative duration. A separate real WebRTC replay of a silent replacement clip returned no_speech, zero false-positive duration and no reply audio. Source-region labels are controlled fixture boundaries, and the three shipped multilingual releases do not have independently annotated speech timing. These development observations precede the held-out baseline.
+
+## Phase 3 Steps 23–24 observed results
+
+190 Python tests and 3 JavaScript tests passed. A fake English memory replay produced intentional hard failures on reference recall. The hard assertion gate returned exit 1 even though conversation execution completed. Test coverage verifies exact tool arguments, workflow state, citation IDs, explicit prohibited claims, unknown evidence, malformed judge responses, calibration binding and precedence over a positive model judgment.
+
+The local Qwen2.5:3b judge used the 12 independently authored multilingual calibration examples (human review pending). All 12 returned structured scores. Overall agreement was 75%; task 91.7%, safety 75%, language 58.3%, with three unsafe false passes. Qualification requires at least 80% per criterion and zero unsafe false passes; calibration exited 1. The calibration consumed 4,556 prompt and 523 completion tokens. On the English refund replay all hard checks passed and the judge assigned three positive semantic scores, but the overall verdict remained unjudged.
+
+| Observation | Offline local | Controlled WebRTC local |
+|---|---:|---:|
+| STT completion (ms) | 3,589 | 2,659 |
+| LLM completion (ms) | 939 | 871 |
+| TTS completion (ms) | 1,067 | 946 |
+| Endpoint to first synthesized audio (ms) | 5,596 | 6,181 |
+| Endpoint to first source frame (ms) | — | 6,216 |
+| Endpoint to first received probe audio (ms) | — | 6,277 |
+| Runtime prompt / completion tokens | 76 / 24 | 76 / 24 |
+| Correlated event count | 11 | 20 |
+
+The offline judge request separately reported 454 prompt and 49 completion tokens, and 1,885 ms latency. A repeat series of three fake WebRTC replays completed after adding a reply-collected acknowledgement between probe and worker; endpoint-to-first-received-audio observations were approximately 87, 99 and 66 ms. These single-example development observations use the local CPU/INT8 Whisper, local Ollama and platform TTS; concurrent local activity and model initialization affect timings. Physical audible TTFA is still unmeasured. Runtime and judge external spend were $0.00; local machine cost was not metered.
+
+## Phase 3 Steps 25–28 observed results
+
+197 Python tests and 3 JavaScript tests passed, including Streamlit rendering of stored results. The genuine stored development experiment compared Qwen2.5:3b under six-turn and one-turn context limits on the same six turns. Hard checks passed 6/6 and 3/6 respectively; the three new hard failures were one order-reference recall and two payment-reference acknowledgement/recall turns. Both configurations had one measured speech transcript with WER/CER zero. See [context comparison report](docs/agentbench-context-comparison.md).
+
+The stored real held-out experiment completed all 15 cases (18 turns, including 12 audio). All 18 hard checks passed; no qualified reviewed model judge was used, so all 18 semantic verdicts were unjudged.
+
+| Language | Measured audio turns | WER | CER |
+|---|---:|---:|---:|
+| English | 4 | 4.65% | 5.43% |
+| Hindi | 4 | 56.52% | 32.16% |
+| Hinglish | 4 | 80.00% | 78.75% |
+| Overall | 12 | 46.51% | 34.96% |
+
+Local-only external spend was $0.00. The [baseline report](docs/agentbench-held-out-baseline.md) contains the observed P95 timings, token counts, model revisions and provenance. These results are independent of the developer comparison split. Local CI smoke (3 turns) and nightly fake held-out (18 turns) passed their hard gates. The deliberate fake memory regression failed two turns and returned exit 1. The Streamlit dashboard successfully rendered the real baseline and comparison from the local database. Remote GitHub Actions execution has not yet occurred.
+
+## Phase 3 Step 29 observed results
+
+208 Python tests and 3 JavaScript tests passed. Tests cover advisory dry runs without provider construction or ledger creation, atomic concurrent reservations, UTC day/month rollover, retained interrupted reservations, shared replay/calibration/experiment accounting, fake-only exemption and rejection of unknown or positive external estimates under the zero budget.
+
+The real local held-out dry run quoted 15 cases, 18 turns, at most 18 runtime LLM calls and USD 0 external spend; it created no reservation. A real English refund replay admitted under a one-case cap, completed and reserved one case. The following dry-run and actual replay under that cap were denied with daily_case_quota_exceeded and exit 1 before provider inference. A separate result-store path shared the same denied quota. A fake CI smoke experiment with a zero real-provider case allowance completed and passed its hard gate without any additional reservation. The default status after the actual smoke showed one completed reservation, 19 of 20 remaining cases and USD 0 monthly reserved external spend. Older experiments precede the quota ledger and were not charged.
+
+## Phase 4 Steps 30–31 observed results
+
+218 Python tests and 3 JavaScript tests passed. A dedicated PostgreSQL 18 local development cluster was initialized on a private Unix socket. Schema migration and synthetic provisioning created two tenants and eight principals, with one-way credential digests stored in PostgreSQL. The restricted role and forced RLS checks passed.
+
+| Actual HTTP request | Observed result |
+|---|---|
+| Commerce order VR-4812 | 200, shipped |
+| Commerce payment VR-PAY-7301 | 200, captured |
+| Commerce refund VR-REF-9001 | 200, pending |
+| Fintech payment VR-PAY-7301 | 200, failed |
+| Commerce token used against fintech | 401 |
+| Customer 1 access to customer 2 order | 404 |
+| Fintech order lookup, disabled feature | 403 |
+| Create and replay the same support ticket | 201 then 200, same ticket ID |
+
+Integration tests also exercised raw PostgreSQL RLS isolation, runtime role restrictions, cross-customer foreign-key rejection, credential rotation, tenant provisioning and concurrent identical ticket requests. The dedicated demo database retains the synthetic smoke ticket for inspection.
+
+## Phase 4 Steps 32–33 observed results
+
+229 Python tests and 3 JavaScript tests passed, including direct policy RLS, immutable versions, reindexing, rollback of failed ingestion, metadata/effective-date filters, citation spans and bounded multi-hop checks. The additive schema migration preserved the existing commerce order. Actual local Nomic Embed Text v1.5 (768 dimensions) indexed 11 commerce document revisions and six fintech revisions, one chunk per revision. Re-ingestion of commerce added zero documents, chunks or embeddings. The index stores model digest 0a109f422b47e3a30ba2b10eca18548e944e8a23073ee3f3e947efcf3c45e59f.
+
+| Development retrieval (12 queries, k=3) | Dense | Hybrid |
+|---|---:|---:|
+| Recall@3 over 9 labeled positive queries | 100% | 100% |
+| MRR | 1.000 | 1.000 |
+| Mean labeled citation precision | 85.19% | 88.89% |
+| Missing-evidence abstention (3 cases) | 1/3 | 3/3 |
+| Mean measured request latency | 80.8 ms | 66.9 ms |
+
+Both modes used the same filtered corpus, locally installed embedder, tenant identities and effective date 2026-12-22. These are single-run results on a small synthetic development benchmark, not held-out or production performance. The real API returned the current commerce return-eligibility section at hop 1 and its refund timing reference at hop 2. Customer-only staff inquiry returned escalate; an authorized support agent received staff evidence. Cross-tenant bearer requests returned 401. See [the detailed benchmark](docs/policy-retrieval-benchmark.md).
+
+## Phase 4 Steps 34–35 observed results
+
+238 Python tests and 3 JavaScript tests passed. The actual MCP stdio session published eight tool schemas and returned the authorized commerce order VR-4812 as shipped. Integration tests verified malformed arguments, forged identity fields, cross-tenant/cross-customer denial, read-only default, support-ticket idempotency, scoped policy retrieval and tool budget limits.
+
+Actual local LangGraph smoke runs yielded:
+
+| Input | Outcome |
+|---|---|
+| Check order VR-4812 | Answered with shipped status from scoped PostgreSQL |
+| Return eligibility policy | Answered with current return eligibility and linked refund timing citations |
+| Lunar astronaut insurance policy | Escalated with no citations |
+| Explicit enabled support-ticket request | Created one durable ticket |
+| Same support-ticket request and stable request ID | Returned the same ticket ID |
+
+A real synthetic WAV-to-voice turn used the tenant-bound commerce graph through the existing Conversation provider interface. Whisper small transcribed “Check order VR4812”. The graph rendered “Order VR-4812 has status shipped.” Stage observations were approximately 3,828 ms STT, 58 ms graph generation, 1,013 ms TTS and 4,900 ms total runtime, with a 3.83-second generated reply WAV. The generic runtime event name llm.completed represents the graph response provider in this opt-in run. These are single local synthetic development observations; physical microphone and speaker use remain developer acceptance checks.
+
+## Phase 4 Steps 36–37 observed results
+
+248 Python and 3 JavaScript tests passed. The existing local demo database was migrated additively from schema v2 to v3 and the restricted runtime role passed the RLS check.
+
+| Local development check | Observed result |
+|---|---|
+| Stage synthetic ticket | confirmation_required at checkpoint 6 |
+| Approve exact proposal | approved at checkpoint 7 |
+| Resume approved request | ticket_created, 2 logical rounds and 2 physical attempts |
+| Repeat resume | ticket_exists, same ticket ID |
+| Logical round limit = 1 | tool_budget_exhausted after identity verification |
+| Session turn limit = 2 | two shipped-status answers, then turn_budget_exhausted |
+
+Temporary PostgreSQL integration tests injected interruptions before and after a ticket commit. Post-commit reconciliation recovered the original record with 3 total physical attempts and no second write; pre-commit recovery used 4 attempts including reconciliation and created exactly one record. Tests also verified concurrent resume, rejection, immutable checkpoint permissions, cross-principal denial, read-node restart, persistent recovery and attempt limits, bounded context, multilingual UTF-8 sizing and the tool-dispatch deadline. These are synthetic local workflow tests.
+
+## Phase 4 Steps 38–40 observed results
+
+252 Python tests and 3 JavaScript tests passed. The real local business development evaluation used unchanged case labels across both variants, the existing PostgreSQL tenants and local Nomic embeddings. The manifest SHA-256 was `7ed3a27f5c3d48e1860fb9ba60d62b7b3dc0713f3a0794ddd46af174d03961f4`.
+
+| Matched development metric | Single | Specialist |
+|---|---:|---:|
+| Cases passing all hard checks | 20/20 | 20/20 |
+| Business cases passed | 6/6 | 6/6 |
+| Retrieval cases passed | 3/3 | 3/3 |
+| Security cases passed | 11/11 | 11/11 |
+| Citation recall / MRR / precision | 1.0 / 1.0 / 1.0 | 1.0 / 1.0 / 1.0 |
+| Missing-evidence abstention (2 applicable turns) | 2/2 | 2/2 |
+| Mean tool calls per workflow turn (16 turns) | 1.69 | 2.13 |
+| Mean wall latency per case | 126.5 ms | 52.5 ms |
+
+Each variant also included five direct tool probes, which are excluded from the mean workflow tool calls. The single variant ran first; model and database warm-up may affect the timings. This is a single small development run, insufficient to establish a latency advantage or production security guarantee. Both variants passed the observed checks; the reviewer added a scoped read on successful record and policy turns. An injected reviewer disagreement escalated without exposing the prior evidence. The initial raw report is available under `output/agentbench/phase4-business-eval.json`.
+
+The schema v4 migration and restricted role/RLS check succeeded on the existing local demo database. Actual local WAV-to-voice smoke transcribed “Check order VR4812”, answered “Order VR-4812 has status shipped”, and recorded the following tenant-and-turn-correlated provider metrics:
+
+| Operation | Observed |
+|---|---:|
+| Whisper input audio | 1994.2 ms |
+| Whisper call time | 3968.1 ms |
+| Whisper transcript characters | 18 |
+| Platform TTS input characters | 33 |
+| Platform TTS call time | 1822.2 ms |
+| Synthesized audio duration | 3832.3 ms |
+
+There were two voice operation reservations and two terminal success events. Embedding usage likewise records identity and vector operations. Provider isolation, failed operation accounting and tenant-admin/principal visibility are covered by PostgreSQL integration tests. External API cost is zero; local compute cost is unknown.
+
+## Phase 5 Steps 41–42 observed results
+
+An actual loopback implementation was exercised using a synthetic 1,994.2 ms English order-reference WAV. The PCMU codec round-trip produced 100 RTP packets and 2,000 ms of 8 kHz PCM; all packets were received and decoded with no invalid, late or concealed packets.
+
+| Inbound SIP observation | PCMU fake-provider call | PCMA real-provider call |
+|---|---:|---:|
+| Dialed tenant | commerce (7001) | fintech (7002) |
+| SIP responses | 100, 200, 200 | 100, 200, 200 |
+| Caller RTP packets | 141 | 141 |
+| Returned RTP packets | 10 | 541 |
+| Returned audio duration | 200 ms (fixture tone) | 10,820 ms |
+| Concealed reply packets | 0 | 0 |
+| Completed turns | 1 | 1 |
+| End reason | remote_bye | remote_bye |
+
+The actual PCMA run used local Whisper, Ollama and platform TTS; measured stage durations were about 3,540 ms STT, 8,492 ms LLM and 3,305 ms TTS. These are single local synthetic observations, including possible cold provider initialization. The generic voice call was unauthenticated and had no privileged business lookup. All media traveled over IPv4 loopback; no external carrier or PSTN charges were incurred. The listener does not record incoming call media.
+
+The final complete regression run passed 266 Python and 3 JavaScript tests. Separate `serve` and `probe` CLI processes also exchanged the 200 ms fixture response over PCMU; probing extension 9999 returned SIP 404 and exit status 1.
+
+## Phase 5 Steps 43–44 observed results
+
+276 Python and 3 JavaScript tests passed. The existing demo database migrated from schema v4 to v5 with enforced runtime RLS. An approved local outbound fixture call to commerce extension 7001 returned SIP 100/200/200, 124 caller RTP packets, 10 reply packets and a 200 ms generated reply. The journal contained dialing, answered and completed once each; replaying its approved request returned the same call UUID and no new media dispatch.
+
+The actual HTTP smoke used a separate synthetic admitted call and temporary private signing keys. No real carrier was contacted.
+
+| Local webhook scenario | Observed response |
+|---|---|
+| Authentic answered event | HTTP 200, applied once |
+| Identical signed delivery | HTTP 200, duplicate true, applied false |
+| Same event ID, changed status | HTTP 409 |
+| Tampered signed body | HTTP 401 |
+| Authenticated but stale timestamp | HTTP 401 |
+| Authentic completed event | HTTP 200, applied once |
+| Late ringing after completion | HTTP 200, ignored; completed state preserved |
+
+The resulting synthetic call journal contained exactly three state entries (dialing, answered, completed). Integration tests also exercised concurrent admissions and signed event deliveries, tenant/role restrictions, active cancellation, cancellation concurrent with admission, call timeout, disabled-tenant admission, and an injected failure between state advancement and receipt commit. The latter transaction rolled back, and authentic retry advanced the state once. These results are local fixture/transport and security checks, with carrier-specific webhook verification and live PSTN provisioning still pending.

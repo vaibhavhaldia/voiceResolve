@@ -1,0 +1,202 @@
+"""PostgreSQL schema and transaction-scoped tenant/identity isolation."""
+
+import os
+from contextlib import contextmanager
+from importlib.resources import files
+
+import psycopg
+from psycopg import sql
+from psycopg.conninfo import conninfo_to_dict, make_conninfo
+from psycopg.rows import dict_row
+
+SCHEMA = "voice_business"
+APP_ROLE = "vr_business_app"
+SCHEMA_VERSION = 5
+TENANT_TABLES = ("tenants", "principals")
+CUSTOMER_TABLES = ("customers", "orders", "payments", "refunds", "tickets")
+POLICY_TABLES = ("policy_documents", "policy_chunks", "policy_embeddings")
+TABLES = TENANT_TABLES + CUSTOMER_TABLES + POLICY_TABLES + ("workflow_checkpoints", "provider_access", "provider_usage_events",
+                                               "telephony_calls", "telephony_call_events", "telephony_webhook_events")
+
+
+def local_dsn(value: str) -> str:
+    """Require an explicit loopback TCP or local Unix socket destination."""
+    if os.environ.get("PGHOSTADDR") or os.environ.get("PGSERVICE"):
+        raise ValueError("Unset ambient PGHOSTADDR and PGSERVICE for the local business database")
+    if not value.strip():
+        raise ValueError("Configure the business database DSN")
+    try:
+        params = conninfo_to_dict(value)
+    except psycopg.Error:
+        raise ValueError("Invalid business database DSN") from None
+    host = params.get("host", "")
+    if (not params.get("dbname") or not params.get("user")
+            or not (host in ("localhost", "127.0.0.1", "::1") or host.startswith("/"))
+            or "," in host or any(key in params for key in ("hostaddr", "service", "servicefile", "options"))):
+        raise ValueError("Business database must use an explicit local host, database and user")
+    if host == "localhost":
+        params["host"] = "127.0.0.1"
+    params["connect_timeout"] = "5"
+    return make_conninfo(**params)
+
+
+def connect(dsn: str):
+    # Explicitly bound the connection profile. Query errors may contain data;
+    # API and CLI boundaries expose only sanitized error messages.
+    return psycopg.connect(local_dsn(dsn), row_factory=dict_row)
+
+
+def set_scope(conn, tenant_id: str, role: str = "", customer_id: str = "", principal_id: str = ""):
+    conn.execute(
+        "SELECT set_config('vr.tenant_id', %s, true), set_config('vr.role', %s, true), "
+        "set_config('vr.customer_id', %s, true), set_config('vr.principal_id', %s, true)",
+        (tenant_id, role, customer_id, principal_id),
+    )
+
+
+def _check_role(conn, name: str):
+    role = conn.execute(
+        """SELECT oid, rolsuper, rolcreaterole, rolcreatedb, rolreplication,
+                  rolbypassrls, rolcanlogin, rolinherit,
+                  EXISTS(SELECT 1 FROM pg_auth_members WHERE member = pg_roles.oid) AS has_membership
+           FROM pg_roles WHERE rolname = %s""", (name,),
+    ).fetchone()
+    if (role is None or not role["rolcanlogin"] or role["rolinherit"] or any(
+        role[key] for key in ("rolsuper", "rolcreaterole", "rolcreatedb", "rolreplication",
+                              "rolbypassrls", "has_membership")
+    )):
+        raise ValueError("Business runtime role must be a restricted, non-inheriting login")
+    return role
+
+
+def migrate(admin_dsn: str) -> None:
+    """Initialize or migrate the business schema and its restricted application role."""
+    with connect(admin_dsn) as conn:
+        conn.execute("SELECT pg_advisory_xact_lock(781912301)")
+        conn.execute("CREATE SCHEMA IF NOT EXISTS voice_business")
+        conn.execute("REVOKE ALL ON SCHEMA voice_business FROM PUBLIC")
+        conn.execute("""CREATE TABLE IF NOT EXISTS voice_business.schema_version
+                        (singleton boolean PRIMARY KEY CHECK (singleton), version integer NOT NULL)""")
+        version = conn.execute("SELECT version FROM voice_business.schema_version").fetchone()
+        if version and version["version"] not in (1, 2, 3, 4, SCHEMA_VERSION):
+            raise ValueError("Unsupported business database schema version")
+        if conn.execute("SELECT 1 FROM pg_roles WHERE rolname=%s", (APP_ROLE,)).fetchone() is None:
+            conn.execute(sql.SQL("CREATE ROLE {} LOGIN NOINHERIT NOSUPERUSER NOCREATEDB NOCREATEROLE "
+                                 "NOREPLICATION NOBYPASSRLS").format(sql.Identifier(APP_ROLE)))
+        _check_role(conn, APP_ROLE)
+        conn.execute(files("voiceresolve.business").joinpath("schema.sql").read_text(encoding="utf-8"))
+        conn.execute(files("voiceresolve.business").joinpath("policy_schema.sql").read_text(encoding="utf-8"))
+        conn.execute(files("voiceresolve.business").joinpath("workflow_schema.sql").read_text(encoding="utf-8"))
+        conn.execute(files("voiceresolve.business").joinpath("provider_schema.sql").read_text(encoding="utf-8"))
+        conn.execute(files("voiceresolve.business").joinpath("telephony_schema.sql").read_text(encoding="utf-8"))
+        role = sql.Identifier(APP_ROLE)
+        conn.execute(sql.SQL("REVOKE ALL ON ALL TABLES IN SCHEMA voice_business FROM PUBLIC, {}").format(role))
+        conn.execute(sql.SQL("GRANT USAGE ON SCHEMA voice_business TO {}").format(role))
+
+        tenant_condition = "tenant_id = current_setting('vr.tenant_id', true)"
+        customer_condition = (" AND (current_setting('vr.role', true) IN ('tenant_admin','support_agent') "
+                              "OR customer_id = nullif(current_setting('vr.customer_id', true), ''))")
+        for table in TABLES:
+            name = sql.Identifier(SCHEMA, table)
+            conn.execute(sql.SQL("ALTER TABLE {} ENABLE ROW LEVEL SECURITY").format(name))
+            conn.execute(sql.SQL("ALTER TABLE {} FORCE ROW LEVEL SECURITY").format(name))
+            conn.execute(sql.SQL("DROP POLICY IF EXISTS tenant_scope ON {}").format(name))
+            condition = tenant_condition + (customer_condition if table in CUSTOMER_TABLES else "")
+            if table == "workflow_checkpoints":
+                condition += " AND principal_id = current_setting('vr.principal_id', true)"
+            elif table == "provider_usage_events":
+                condition += (" AND (principal_id = current_setting('vr.principal_id', true)"
+                              " OR current_setting('vr.role', true) = 'tenant_admin')")
+            elif table == "telephony_calls":
+                condition += (" AND (current_setting('vr.role', true) IN ('tenant_admin','telephony_webhook')"
+                              " OR (current_setting('vr.role', true) = 'support_agent'"
+                              " AND principal_id = current_setting('vr.principal_id', true)))")
+            elif table == "telephony_call_events":
+                condition += (" AND EXISTS (SELECT 1 FROM voice_business.telephony_calls c"
+                              " WHERE c.tenant_id=telephony_call_events.tenant_id"
+                              " AND c.call_id=telephony_call_events.call_id)")
+            elif table == "telephony_webhook_events":
+                condition += " AND current_setting('vr.role', true) IN ('tenant_admin','telephony_webhook')"
+            elif table == "policy_documents":
+                condition += (" AND (current_setting('vr.role', true) IN ('tenant_admin','support_agent')"
+                              " OR (current_setting('vr.role', true) = 'customer' AND audience = 'customer'))")
+            elif table in POLICY_TABLES:
+                # The parent table's RLS determines audience eligibility, even on direct chunk/vector queries.
+                condition += (f" AND EXISTS (SELECT 1 FROM voice_business.policy_documents d"
+                              f" WHERE d.tenant_id = {table}.tenant_id AND d.document_id = {table}.document_id"
+                              f" AND d.version = {table}.version)")
+            # Static policy fragments; tenant and customer identity values are set with bound parameters.
+            conn.execute(sql.SQL("CREATE POLICY tenant_scope ON {} USING ({}) WITH CHECK ({})").format(
+                name, sql.SQL(condition), sql.SQL(condition)))
+            conn.execute(sql.SQL("GRANT SELECT ON {} TO {}").format(name, role))
+        # Separate insert policy restricts application-created tickets to the authenticated actor.
+        conn.execute("DROP POLICY IF EXISTS ticket_actor ON voice_business.tickets")
+        conn.execute("""CREATE POLICY ticket_actor ON voice_business.tickets AS RESTRICTIVE
+                        FOR INSERT TO vr_business_app
+                        WITH CHECK (created_by = current_setting('vr.principal_id', true) AND status = 'open')""")
+        conn.execute("DROP POLICY IF EXISTS provider_usage_actor ON voice_business.provider_usage_events")
+        conn.execute("""CREATE POLICY provider_usage_actor ON voice_business.provider_usage_events AS RESTRICTIVE
+                        FOR INSERT TO vr_business_app
+                        WITH CHECK (principal_id = current_setting('vr.principal_id', true))""")
+        conn.execute(sql.SQL("GRANT INSERT ON voice_business.tickets, voice_business.workflow_checkpoints, "
+                             "voice_business.provider_usage_events TO {}").format(role))
+        conn.execute("DROP POLICY IF EXISTS telephony_call_creator ON voice_business.telephony_calls")
+        conn.execute("""CREATE POLICY telephony_call_creator ON voice_business.telephony_calls AS RESTRICTIVE
+                        FOR INSERT TO vr_business_app WITH CHECK
+                        (current_setting('vr.role', true) IN ('tenant_admin','support_agent')
+                         AND principal_id=current_setting('vr.principal_id', true)
+                         AND status='dialing' AND sequence=1)""")
+        conn.execute("DROP POLICY IF EXISTS telephony_event_actor ON voice_business.telephony_call_events")
+        conn.execute("""CREATE POLICY telephony_event_actor ON voice_business.telephony_call_events AS RESTRICTIVE
+                        FOR INSERT TO vr_business_app WITH CHECK
+                        ((source='webhook' AND current_setting('vr.role', true)='telephony_webhook')
+                         OR (source IN ('outbound','operator') AND current_setting('vr.role', true)
+                             IN ('tenant_admin','support_agent')))""")
+        conn.execute("DROP POLICY IF EXISTS telephony_webhook_actor ON voice_business.telephony_webhook_events")
+        conn.execute("""CREATE POLICY telephony_webhook_actor ON voice_business.telephony_webhook_events AS RESTRICTIVE
+                        FOR INSERT TO vr_business_app WITH CHECK
+                        (current_setting('vr.role', true)='telephony_webhook')""")
+        conn.execute(sql.SQL("GRANT INSERT ON voice_business.telephony_calls, voice_business.telephony_call_events, "
+                             "voice_business.telephony_webhook_events TO {}").format(role))
+        conn.execute(sql.SQL("GRANT UPDATE (status,sequence,updated_at,ended_at) ON voice_business.telephony_calls "
+                             "TO {}").format(role))
+        conn.execute("INSERT INTO voice_business.schema_version VALUES (true, %s) ON CONFLICT (singleton) DO UPDATE SET version=EXCLUDED.version",
+                     (SCHEMA_VERSION,))
+
+
+class Database:
+    """Runtime connections must use the limited app role and enforced RLS."""
+
+    def __init__(self, dsn: str):
+        self.dsn = local_dsn(dsn)
+
+    @classmethod
+    def from_env(cls):
+        return cls(os.environ.get("VOICE_BUSINESS_DSN", ""))
+
+    @contextmanager
+    def transaction(self):
+        with connect(self.dsn) as conn:
+            users = conn.execute("SELECT current_user AS username, session_user AS login").fetchone()
+            if users["username"] != APP_ROLE or users["login"] != APP_ROLE:
+                raise ValueError("Business API requires the restricted runtime role")
+            role = _check_role(conn, APP_ROLE)
+            rows = conn.execute(
+                """SELECT c.relname, c.relrowsecurity, c.relforcerowsecurity,
+                          c.relowner = %s AS app_owns
+                   FROM pg_class c JOIN pg_namespace n ON n.oid=c.relnamespace
+                   WHERE n.nspname=%s AND c.relname=ANY(%s)""",
+                (role["oid"], SCHEMA, list(TABLES)),
+            ).fetchall()
+            if len(rows) != len(TABLES) or any(
+                not row["relrowsecurity"] or not row["relforcerowsecurity"] or row["app_owns"]
+                for row in rows
+            ):
+                raise ValueError("Business schema is missing or row-level security is not enforced")
+            conn.execute("SET LOCAL statement_timeout = '5s'")
+            conn.execute("SET LOCAL lock_timeout = '3s'")
+            yield conn
+
+    def check(self):
+        with self.transaction():
+            pass

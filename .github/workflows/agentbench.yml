@@ -1,0 +1,73 @@
+name: AgentBench checks
+
+on:
+  pull_request:
+  push:
+    branches: [main]
+  schedule:
+    - cron: '0 2 * * *'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  local-fake-regression:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    env:
+      PYTHONPATH: src
+      AGENTBENCH_STORE: output/agentbench/results.sqlite3
+      HF_HUB_OFFLINE: '1'
+      TRANSFORMERS_OFFLINE: '1'
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+          cache: pip
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+          cache: npm
+          cache-dependency-path: web/package-lock.json
+      - name: Install local test dependencies
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y libportaudio2 postgresql
+          python -m pip install '.[dev,live,dashboard,business]'
+          npm ci --prefix web
+      - name: Test and validate datasets
+        run: |
+          python -m pytest -q
+          npm test --prefix web
+          python -m voiceresolve.agentbench validate
+      - name: Execute PR smoke or nightly held-out suite
+        shell: bash
+        run: |
+          mkdir -p output/agentbench
+          if [[ "$GITHUB_EVENT_NAME" == "schedule" || "$GITHUB_EVENT_NAME" == "workflow_dispatch" ]]; then
+            plan=config/agentbench/nightly-held-out.json
+          else
+            plan=config/agentbench/ci-smoke.json
+          fi
+          python -m voiceresolve.agentbench experiment "$plan" > output/agentbench/run-summary.json
+          python -m voiceresolve.agentbench report latest --output output/agentbench/report.md
+          python -m voiceresolve.agentbench gate latest --output output/agentbench/gate.json
+      - name: Deliberate regression must be rejected
+        shell: bash
+        run: |
+          python -m voiceresolve.agentbench experiment config/agentbench/deliberate-regression.json
+          if python -m voiceresolve.agentbench gate latest --output output/agentbench/deliberate-gate.json; then
+            echo "Regression gate incorrectly accepted deliberate failure"
+            exit 1
+          else
+            result=$?
+            test "$result" -eq 1
+          fi
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: agentbench-results
+          path: output/agentbench/
+          if-no-files-found: warn
