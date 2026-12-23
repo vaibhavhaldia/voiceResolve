@@ -13,7 +13,8 @@ import psycopg
 
 from .database import Database
 from .service import BusinessError, BusinessService, ScopedRepository
-from .requests import TicketRequest, PolicyRequest
+from .requests import (TicketRequest, PolicyRequest, OperationPolicyRequest, WhatsAppConsentRequest,
+                       WhatsAppQueueRequest, BillableQuoteRequest, BillableDecisionRequest)
 from .policies.embedding import EmbeddingError, OllamaEmbedder
 from .policies.retrieval import retrieve
 from .provider_access import MeteredEmbedder, ProviderGate, usage_report
@@ -156,5 +157,79 @@ def create_app(database: Database, *, policy_embedder=None, webhook_keys=None, c
         row, applied = transition(repo._conn, repo.actor.tenant_id, call_id,
                                   "cancel_requested", "operator", "operator_cancel")
         return {"call_id": row["call_id"], "status": row["status"], "applied": applied}
+
+    @app.get("/v1/tenants/{tenant_id}/telephony/handoffs")
+    def handoff_queue(repo: Repo, status: Literal["queued","accepted","resolved"] | None = None, limit: Limit = 50):
+        from ..telephony.handoff import list_handoffs
+        return {"items":list_handoffs(repo,status,limit)}
+
+    @app.post("/v1/tenants/{tenant_id}/telephony/handoffs/{handoff_id}/{action}")
+    def handoff_action(handoff_id: str, action: Literal["accept","resolve"], repo: Repo):
+        from ..telephony.handoff import update_handoff
+        return update_handoff(repo,handoff_id,action)
+
+    @app.get("/v1/tenants/{tenant_id}/telephony/calls/{call_id}/recording")
+    def recording_status(call_id: str, repo: Repo):
+        from ..telephony.recordings import metadata
+        return metadata(repo,call_id)
+
+    @app.get("/v1/tenants/{tenant_id}/telephony/calls/{call_id}/recording/audio")
+    def recording_audio(call_id: str, repo: Repo):
+        from ..telephony.recordings import retrieve,wav_bytes
+        return Response(content=wav_bytes(retrieve(repo,call_id)),media_type="audio/wav",
+                        headers={"Cache-Control":"private, no-store","Content-Disposition":"attachment; filename=call.wav"})
+
+    @app.post("/v1/tenants/{tenant_id}/telephony/calls/{call_id}/recording/revoke")
+    def recording_revoke(call_id: str, repo: Repo):
+        from ..telephony.recordings import revoke
+        return revoke(repo,call_id)
+
+    @app.post("/v1/tenants/{tenant_id}/telephony/recordings/purge")
+    def recording_purge(repo: Repo):
+        from ..telephony.recordings import purge
+        return purge(repo)
+
+    @app.get("/v1/tenants/{tenant_id}/telephony/operation-policy")
+    def operation_policy(repo: Repo):
+        from ..telephony.operations import policy_report
+        return policy_report(repo)
+
+    @app.post("/v1/tenants/{tenant_id}/telephony/operation-policy")
+    def operation_policy_update(request: OperationPolicyRequest,repo: Repo):
+        from ..telephony.operations import set_policy
+        return set_policy(repo,**request.model_dump())
+
+    @app.post("/v1/tenants/{tenant_id}/telephony/billable-quotes")
+    def billable_quote(request: BillableQuoteRequest,repo: Repo):
+        from ..config import Settings
+        from ..telephony.operations import prepare_quote
+        return prepare_quote(repo,Settings.from_env(),request.channel,request.destination,
+                             request.max_seconds,request.estimate_usd)
+
+    @app.post("/v1/tenants/{tenant_id}/telephony/billable-quotes/{quote_id}/decision")
+    def billable_decision(quote_id: str,request: BillableDecisionRequest,repo: Repo):
+        from ..telephony.operations import decide_quote
+        return decide_quote(repo,quote_id,request.fingerprint,approved=request.approved)
+
+    @app.post("/v1/tenants/{tenant_id}/telephony/billable-quotes/{quote_id}/check")
+    def billable_gate(quote_id: str,repo: Repo):
+        from ..config import Settings
+        from ..telephony.operations import check_billable
+        return check_billable(repo,Settings.from_env(),quote_id)
+
+    @app.post("/v1/tenants/{tenant_id}/whatsapp/consents")
+    def whatsapp_consent(request: WhatsAppConsentRequest,repo: Repo):
+        from ..telephony.whatsapp import consent
+        return consent(repo,**request.model_dump())
+
+    @app.post("/v1/tenants/{tenant_id}/whatsapp/notifications")
+    def whatsapp_queue(request: WhatsAppQueueRequest,repo: Repo):
+        from ..telephony.whatsapp import queue_notification
+        return queue_notification(repo,**request.model_dump())
+
+    @app.get("/v1/tenants/{tenant_id}/whatsapp/notifications/{notification_id}")
+    def whatsapp_status(notification_id: str,repo: Repo):
+        from ..telephony.whatsapp import status
+        return status(repo,notification_id=notification_id)
 
     return app

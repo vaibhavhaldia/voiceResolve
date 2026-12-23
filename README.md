@@ -1690,3 +1690,213 @@ npm test --prefix web
 ```
 
 Stop the API, worker and relay with Ctrl-C. These steps use synthetic loopback calls and the local provider signature protocol. External PSTN remains disabled.
+
+### Steps 47–48 developer acceptance
+
+Migrate the existing database to schema v7. Authorized local outbound calls support a controlled human-support queue and explicit synthetic recording consent. Calls without consent have no stored call recording. The public, unverified loopback SIP listener uses a truthful human-support fallback and does not create a privileged staff queue or record caller media.
+
+```sh
+source .venv/bin/activate
+export PYTHONPATH=src
+bash scripts/business_db.sh start
+eval "$(bash scripts/business_db.sh env)"
+python -m voiceresolve.business migrate
+python -m voiceresolve.business check
+VR_REQ="step47-48-$(date +%s)"
+```
+
+#### Step 47 — Human handoff and transfer summary
+
+Run the existing synthetic human-support utterance through actual local speech providers. For this combined Steps 47–48 test, `--recording-consent` explicitly attests to consent for the synthetic local call recording; omit it to test the handoff alone.
+
+```sh
+python -m voiceresolve.telephony outbound \
+  datasets/voice-en/1.0.0/audio/human-support.wav /tmp/vr-handoff-reply.wav \
+  --tenant commerce --principal agent --dial 7001 --request-id "$VR_REQ" \
+  --approve --providers local --recording-consent --retention-days 1 \
+  | tee /tmp/vr-call-services.json
+```
+
+Expect a completed local call, a `handoff.status` of `queued`, and an available recording if consent was supplied. The voice responder recognizes the explicit human request before normal LLM generation, creates one durable queue entry, speaks the controlled fallback and stops automated follow-up for that dialog. The structured transfer summary contains issue category, language, bounded turn count, unresolved status, identity-verification status and the staff next action. It excludes the caller's raw transcript and contact identifiers. An unavailable live agent connection is explicitly communicated; the queue is a local staff follow-up task.
+
+```sh
+VR_HANDOFF=$(python -c 'import json; print(json.load(open("/tmp/vr-call-services.json"))["call"]["handoff"]["handoff_id"])')
+VR_CALL_ID=$(python -c 'import json; print(json.load(open("/tmp/vr-call-services.json"))["call"]["call_id"])')
+
+python -m voiceresolve.telephony handoff-list --tenant commerce --principal admin --status queued
+python -m voiceresolve.telephony handoff-accept --tenant commerce --principal admin --handoff-id "$VR_HANDOFF"
+python -m voiceresolve.telephony handoff-resolve --tenant commerce --principal admin --handoff-id "$VR_HANDOFF"
+```
+
+Expect `queued → accepted → resolved`. An already claimed handoff cannot be claimed by a different staff member. Staff may review their tenant's sanitized queue; only the assignee or tenant administrator can resolve an accepted entry. Other tenants and customer principals are denied.
+
+#### Step 48 — Recording consent, private access, expiration and playback
+
+A consented authorized local call captures actual decoded narrowband RTP media to a bounded in-memory stereo PCM16 buffer (8 kHz; caller left, assistant right) on a shared local media timeline. The private final PCM object and metadata are stored in PostgreSQL under call-owner/tenant-admin RLS. The consent and requested retention are part of the approved call request's idempotency fingerprint, preventing retrospective consent through a repeated outbound command. The recording appears only when actual media was captured and consent is still active at commit.
+
+Inspect and export the recording created in the preceding test:
+
+```sh
+python -m voiceresolve.telephony recording-status --tenant commerce --principal agent --call-id "$VR_CALL_ID"
+
+python -m voiceresolve.telephony recording-play \
+  --tenant commerce --principal agent --call-id "$VR_CALL_ID" \
+  --output "/tmp/vr-recording-$VR_REQ.wav"
+
+python -m voiceresolve play "/tmp/vr-recording-$VR_REQ.wav"
+```
+
+The recording reports `state: available`, `playable: true`, 8000 Hz and two channels. The explicitly requested local export is created with mode 0600 and cannot overwrite an existing file. Alternatively omit `--output` to play directly. The API offers authenticated metadata and WAV access at `/v1/tenants/{tenant_id}/telephony/calls/{call_id}/recording` and `/recording/audio`, respectively. Audio responses have private, no-store caching headers. Access is journaled.
+
+Revocation clears the stored PCM and prevents subsequent playback for this consented call:
+
+```sh
+python -m voiceresolve.telephony recording-revoke --tenant commerce --principal agent --call-id "$VR_CALL_ID"
+python -m voiceresolve.telephony recording-status --tenant commerce --principal agent --call-id "$VR_CALL_ID"
+```
+
+Expected `state: revoked` and `playable: false`. A repeat playback is rejected with `recording_unavailable`. Revocation during a call also discards the capture buffer and prevents final storage.
+
+The retention period defaults to seven days (range 1–30), beginning at consent. At the deadline, playback is denied even if cleanup has not yet run. Run the following as a tenant administrator periodically to remove expired PCM while keeping the metadata and audit history:
+
+```sh
+python -m voiceresolve.telephony recording-purge --tenant commerce --principal admin
+```
+
+The purge command only removes expired recordings. Locally exported copies are controlled by the operator and remain outside server-side retention.
+
+#### Tests
+
+```sh
+python -m pytest -q tests/test_telephony_call_services.py
+python -m pytest -q
+npm test --prefix web
+```
+
+The SIP handoff is a controlled follow-up queue in the local simulator. External PSTN, live human-agent bridging and real caller consent collection require provisioned adapters; the recording consent option is solely for explicitly consented synthetic local tests.
+
+### Steps 49–51 developer acceptance
+
+Apply schema v8 to the existing local database. Stop and restart the previous Celery worker and relay before running the new notification job type; old worker processes still have the earlier task implementation loaded. The local-only profile continues to keep PSTN and real WhatsApp delivery disabled.
+
+```sh
+source .venv/bin/activate
+export PYTHONPATH=src
+bash scripts/business_db.sh start
+eval "$(bash scripts/business_db.sh env)"
+python -m voiceresolve.business migrate
+python -m voiceresolve.business check
+```
+
+#### Step 49 — WhatsApp ticket confirmation and follow-up
+
+The local simulator uses a tenant/customer-bound synthetic recipient alias (such as `demo-commerce-001`), explicit recorded consent and an approved fixed template. It does not contact a real WhatsApp provider. A staff member queues a message against an existing authorized support ticket; the worker rechecks consent, the ticket status for follow-ups, and the operation policy before recording simulated delivery.
+
+Start a **fresh** tenant worker and dispatcher in separate terminals after activating the same environment and database DSN:
+
+```sh
+python -m voiceresolve.jobs worker --tenant commerce \
+  --callback-wav datasets/voice-en/1.0.0/audio/order-status.wav --providers fake
+```
+
+```sh
+python -m voiceresolve.jobs dispatch --tenant commerce --watch
+```
+
+Create a synthetic ticket and grant test-recipient consent in the original terminal:
+
+```sh
+VR_TICKET_REQ="step49-$(date +%s)"
+python -m voiceresolve.business workflow --tenant commerce --principal customer-1 \
+  --allow-ticket-create --request-id "$VR_TICKET_REQ" "Create a support ticket for a damaged parcel" \
+  | tee /tmp/vr-step49-ticket.json
+
+VR_TICKET=$(python -c 'import json; print(json.load(open("/tmp/vr-step49-ticket.json"))["record"]["ticket_id"])')
+python -m voiceresolve.telephony whatsapp-consent --tenant commerce --principal admin \
+  --customer CUST-001 --recipient demo-commerce-001 --grant
+```
+
+Queue a confirmation and inspect its job:
+
+```sh
+VR_CONFIRM="step49-confirm-$(date +%s)"
+python -m voiceresolve.telephony whatsapp-queue --tenant commerce --principal agent \
+  --ticket-id "$VR_TICKET" --template ticket_confirmation --request-id "$VR_CONFIRM" --approve
+
+python -m voiceresolve.telephony whatsapp-status --tenant commerce --principal agent --request-id "$VR_CONFIRM"
+```
+
+Expect `status: simulated_delivered`, `job_status: succeeded` and zero external cost when the worker finishes. Repeat the queue command using the same request ID; it returns the existing notification/job, without a second delivery. A second confirmation request for the same ticket also reuses its matching confirmation. Use a separate approved request for a follow-up:
+
+```sh
+VR_FOLLOW="step49-follow-$(date +%s)"
+python -m voiceresolve.telephony whatsapp-queue --tenant commerce --principal agent \
+  --ticket-id "$VR_TICKET" --template ticket_followup --request-id "$VR_FOLLOW" --approve
+python -m voiceresolve.telephony whatsapp-status --tenant commerce --principal agent --request-id "$VR_FOLLOW"
+```
+
+Revoke the synthetic consent when finished:
+
+```sh
+python -m voiceresolve.telephony whatsapp-consent --tenant commerce --principal admin \
+  --customer CUST-001 --recipient demo-commerce-001 --revoke
+```
+
+New requests lacking consent fail before enqueue. Consent withdrawn before delivery or a follow-up whose ticket status changed results in a skipped message. An exhausted delivery job marks its pending notification failed, allowing a fresh explicit request; a committed simulated delivery is reconciled instead of resent. The authenticated business API also exposes consent, queue and status routes under `/v1/tenants/{tenant_id}/whatsapp`.
+
+#### Step 50 — Telephony and failure integration regression suite
+
+```sh
+python -m pytest -q tests/test_telephony.py tests/test_telephony_outbound.py \
+  tests/test_jobs_callbacks.py tests/test_telephony_call_services.py tests/test_phase5_operations.py
+```
+
+The integration suite covers UDP SIP/RTP negotiation, loss and lifecycle cleanup, actual provider failure and timeout, consent revocation, atomic quota reservation, webhook replay, callback and notification interruption recovery, and kill-switch suppression of queued operations. The full regression suite also preserves the previous voice, business and evaluation functionality.
+
+#### Step 51 — Billable operation approval, daily limits and kill switch
+
+Inspect the tenant operation policy and UTC-day counts:
+
+```sh
+python -m voiceresolve.telephony operation-policy --tenant commerce --principal admin
+```
+
+The initial local caps are 50 calls and 50 simulated messages per UTC day per tenant. Each committed local call admission or simulated delivery reserves one slot atomically. Repeated requests do not increment the reservation count. A tenant administrator can set `--call-limit N` or `--message-limit N` (including zero); an exceeded limit returns `operation_limit_reached`. Counts include admitted attempts that fail or are cancelled.
+
+A hypothetical external operation quote requires exact destination, channel, duration and supplied cost estimate, with a five-minute expiry. The estimate is a review input, not a carrier price. The administrator approves the exact fingerprint:
+
+```sh
+python -m voiceresolve.telephony billable-plan --tenant commerce --principal agent \
+  --channel pstn --destination demo-7001 --max-seconds 30 --estimate-usd 0.01 \
+  | tee /tmp/vr-billable-quote.json
+VR_QUOTE=$(python -c 'import json; print(json.load(open("/tmp/vr-billable-quote.json"))["quote_id"])')
+VR_FINGERPRINT=$(python -c 'import json; print(json.load(open("/tmp/vr-billable-quote.json"))["fingerprint"])')
+
+python -m voiceresolve.telephony billable-approve --tenant commerce --principal admin \
+  --quote-id "$VR_QUOTE" --fingerprint "$VR_FINGERPRINT"
+
+python -m voiceresolve.telephony billable-check --tenant commerce --principal agent --quote-id "$VR_QUOTE"
+```
+
+Expect an approved quote followed by `external_operations_disabled`. An unapproved, modified or expired quote cannot pass admission either. No carrier credentials, external billable adapters or positive external budget have been enabled. Approval does not override the local-only policy or the tenant kill switch.
+
+After completing other demo work, demonstrate the tenant kill switch:
+
+```sh
+python -m voiceresolve.telephony operation-policy --tenant commerce --principal admin --disable
+python -m voiceresolve.telephony outbound datasets/voice-en/1.0.0/audio/order-status.wav /tmp/vr-blocked-call.wav \
+  --tenant commerce --principal agent --dial 7001 --request-id "step51-$(date +%s)" --approve
+python -m voiceresolve.telephony operation-policy --tenant commerce --principal admin --enable
+```
+
+Expect `operation_disabled` on the middle command. The same persistent switch suppresses new simulated notifications and missed-call callback admissions, including queued operations at dispatch. A fully admitted in-flight local operation may finish; the admission transaction establishes the boundary. The new policy applies across worker processes. Existing call and message records remain inspectable. The equivalent authenticated operation-policy and billable quote/decision/check HTTP endpoints are under `/v1/tenants/{tenant_id}/telephony`.
+
+Full acceptance:
+
+```sh
+python -m pytest -q tests/test_phase5_operations.py
+python -m pytest -q
+npm test --prefix web
+```
+
+Phase 5 interview preparation: [42 interview questions](output/pdf/VoiceResolve_Phase_5_Interview_Questions.pdf).

@@ -133,6 +133,32 @@ def delivery_result(database, tenant, delivery, success):
             )
 
 
+def _notification_terminal(conn, row, status, detail, result=None):
+    """Reconcile atomic delivery or close an exhausted, still-queued notification."""
+    if row["kind"] != "whatsapp_notification" or status != "failed":
+        return status, detail, result
+    notification = conn.execute(
+        """SELECT notification_id,status,detail FROM voice_business.whatsapp_notifications
+           WHERE tenant_id=%s AND notification_id=%s FOR UPDATE""",
+        (row["tenant_id"],UUID(row["payload"]["notification_id"])),
+    ).fetchone()
+    if notification is None:
+        return status,detail,result
+    if notification["status"]=="simulated_delivered":
+        status,detail="succeeded","notification_reconciled"
+    elif notification["status"]=="skipped":
+        status,detail="skipped",notification["detail"]
+    elif notification["status"]=="queued":
+        conn.execute(
+            """UPDATE voice_business.whatsapp_notifications SET status='failed',detail='delivery_attempts_exhausted'
+               WHERE tenant_id=%s AND notification_id=%s""",
+            (row["tenant_id"],notification["notification_id"]),
+        )
+        notification["status"]="failed"
+    return status,detail,{"notification_id":str(notification["notification_id"]),
+                          "notification_status":notification["status"]}
+
+
 def claim(database, tenant, job_id, *, lease_seconds=LEASE_SECONDS):
     with worker_scope(database,tenant) as conn:
         row = conn.execute(
@@ -147,11 +173,14 @@ def claim(database, tenant, job_id, *, lease_seconds=LEASE_SECONDS):
             return None
         if row["attempts"] >= row["max_attempts"]:
             status = "uncertain" if row["kind"]=="missed_callback" else "failed"
+            status,detail,result=_notification_terminal(conn,row,status,"lease_exhausted")
             expired = conn.execute(
                 """UPDATE voice_business.jobs SET status=%s,sequence=sequence+1,claim_token=NULL,lease_until=NULL,
-                   last_error='lease_exhausted',updated_at=clock_timestamp()
-                   WHERE tenant_id=%s AND job_id=%s RETURNING *""",(status,tenant,job_id)).fetchone()
-            _event(conn,expired,"lease_exhausted")
+                   last_error=%s,result=%s,updated_at=clock_timestamp()
+                   WHERE tenant_id=%s AND job_id=%s RETURNING *""",
+                (status,None if status=="succeeded" else detail,Jsonb(result) if result is not None else None,
+                 tenant,job_id)).fetchone()
+            _event(conn,expired,detail)
             return None
         claimed = conn.execute(
             """UPDATE voice_business.jobs SET status='running',attempts=attempts+1,sequence=sequence+1,
@@ -174,6 +203,7 @@ def finish(database, tenant, job, status, detail, result=None, *, retry=False, u
             status="retry_wait" if row["attempts"]<row["max_attempts"] else ("uncertain" if uncertain else "failed")
         if status not in TERMINAL | {"retry_wait"}:
             raise ValueError("Invalid job outcome")
+        status,detail,result=_notification_terminal(conn,row,status,detail,result)
         delay = min(60, 2**row["attempts"]) if status=="retry_wait" else 0
         updated=conn.execute(
             """UPDATE voice_business.jobs SET status=%s,sequence=sequence+1,claim_token=NULL,lease_until=NULL,

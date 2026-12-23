@@ -141,7 +141,11 @@ async def _outbound(args, settings):
     from .outbound import request_for, run_outbound
     selected = args.max_seconds if args.max_seconds is not None else settings.max_call_seconds
     audio = read_wav(args.wav, max_seconds=settings.max_call_seconds)
-    request = request_for(args.request_id, args.dial, args.codec, args.providers, selected, audio)
+    if args.retention_days is not None and not args.recording_consent:
+        raise ValueError("Recording retention requires explicit synthetic recording consent")
+    retention = (args.retention_days if args.retention_days is not None else 7) if args.recording_consent else None
+    request = request_for(args.request_id, args.dial, args.codec, args.providers, selected, audio,
+                          recording_retention_days=retention)
     report, result = await run_outbound(_call_store(args), InboundRoutes.load(args.routes),
                                         request, args.approve, audio, settings,
                                         lambda chosen, mode: worker_factory(chosen, mode, lambda _: None))
@@ -223,6 +227,9 @@ def main():
     outbound.add_argument("--codec", choices=tuple(item.name for item in Codec), default="PCMU")
     outbound.add_argument("--providers", choices=("fake", "local"), default="fake")
     outbound.add_argument("--max-seconds", type=int)
+    outbound.add_argument("--recording-consent", action="store_true",
+                          help="Explicitly attest to consent for this synthetic local call recording")
+    outbound.add_argument("--retention-days", type=int, help="Private recording retention, 1-30 days (default 7)")
     for name in ("outbound-status", "outbound-cancel"):
         operation = commands.add_parser(name, help="Inspect or cancel an authorized outbound call")
         identity_options(operation)
@@ -230,6 +237,61 @@ def main():
         selected.add_argument("--call-id")
         selected.add_argument("--request-id")
 
+    queue = commands.add_parser("handoff-list", help="Inspect the tenant's unresolved human-support queue")
+    identity_options(queue)
+    queue.add_argument("--status", choices=("queued","accepted","resolved"))
+    queue.add_argument("--limit", type=int, default=50)
+    for name in ("handoff-accept","handoff-resolve"):
+        action = commands.add_parser(name, help="Claim or resolve a human-support follow-up")
+        identity_options(action)
+        action.add_argument("--handoff-id", required=True)
+    for name in ("recording-status","recording-play","recording-revoke","recording-purge"):
+        command=commands.add_parser(name,help="Access or manage consented private call recordings")
+        identity_options(command)
+        if name!="recording-purge":
+            command.add_argument("--call-id", required=True)
+        if name=="recording-play":
+            command.add_argument("--output", type=Path, help="Private local WAV export instead of direct playback")
+
+    policy=commands.add_parser("operation-policy",help="Inspect or update tenant kill switch and daily request limits")
+    identity_options(policy)
+    switch=policy.add_mutually_exclusive_group()
+    switch.add_argument("--enable",action="store_true")
+    switch.add_argument("--disable",action="store_true")
+    policy.add_argument("--call-limit",type=int)
+    policy.add_argument("--message-limit",type=int)
+    quote=commands.add_parser("billable-plan",help="Prepare an exact hypothetical external-operation quote")
+    identity_options(quote)
+    quote.add_argument("--channel",choices=("pstn","whatsapp"),required=True)
+    quote.add_argument("--destination",required=True)
+    quote.add_argument("--max-seconds",type=int,default=0)
+    quote.add_argument("--estimate-usd",required=True)
+    for name in ("billable-approve","billable-check"):
+        item=commands.add_parser(name,help="Review exact billable approval or check external admission")
+        identity_options(item)
+        item.add_argument("--quote-id",required=True)
+        if name=="billable-approve":
+            item.add_argument("--fingerprint",required=True)
+            item.add_argument("--reject",action="store_true")
+    wa_consent=commands.add_parser("whatsapp-consent",help="Record synthetic recipient consent")
+    identity_options(wa_consent)
+    wa_consent.add_argument("--customer",required=True)
+    wa_consent.add_argument("--recipient",required=True)
+    wa_consent.add_argument("--valid-minutes",type=int,default=1440)
+    consent_choice=wa_consent.add_mutually_exclusive_group(required=True)
+    consent_choice.add_argument("--grant",action="store_true")
+    consent_choice.add_argument("--revoke",action="store_true")
+    wa_queue=commands.add_parser("whatsapp-queue",help="Queue a consented simulated ticket message")
+    identity_options(wa_queue)
+    wa_queue.add_argument("--ticket-id",required=True)
+    wa_queue.add_argument("--template",choices=("ticket_confirmation","ticket_followup"),required=True)
+    wa_queue.add_argument("--request-id",required=True)
+    wa_queue.add_argument("--approve",action="store_true")
+    wa_status=commands.add_parser("whatsapp-status",help="Inspect a simulated notification and delivery job")
+    identity_options(wa_status)
+    wa_select=wa_status.add_mutually_exclusive_group(required=True)
+    wa_select.add_argument("--notification-id")
+    wa_select.add_argument("--request-id")
     keygen = commands.add_parser("webhook-keygen", help="Create a private local tenant HMAC key file")
     keygen.add_argument("--tenant", action="append", required=True)
     keygen.add_argument("--key-file", type=Path, default=WEBHOOK_KEYS)
@@ -274,6 +336,55 @@ def main():
             store = _call_store(args)
             operation = store.get if args.command == "outbound-status" else store.cancel
             _json(operation(call_id=args.call_id, request_id=args.request_id))
+        elif args.command.startswith("handoff-") or args.command.startswith("recording-"):
+            from . import handoff,recordings
+            store=_call_store(args)
+            with store.toolkit.authenticated() as repo:
+                if args.command=="handoff-list":
+                    result=handoff.list_handoffs(repo,args.status,args.limit)
+                elif args.command in ("handoff-accept","handoff-resolve"):
+                    result=handoff.update_handoff(repo,args.handoff_id,args.command.split("-")[1])
+                elif args.command=="recording-status":
+                    result=recordings.metadata(repo,args.call_id)
+                elif args.command=="recording-revoke":
+                    result=recordings.revoke(repo,args.call_id)
+                elif args.command=="recording-purge":
+                    result=recordings.purge(repo)
+                else:
+                    audio=recordings.retrieve(repo,args.call_id)
+                    result={"call_id":args.call_id,"duration_seconds":audio.duration_seconds,
+                            "sample_rate":audio.sample_rate,"channels":audio.channels}
+            if args.command=="recording-play":
+                if args.output:
+                    recordings.write_private(args.output,audio)
+                    result["output"]=str(args.output)
+                else:
+                    from ..audio import play
+                    play(audio)
+            _json(result)
+        elif args.command.startswith(("operation-","billable-","whatsapp-")):
+            from . import operations,whatsapp
+            store=_call_store(args)
+            with store.toolkit.authenticated() as repo:
+                if args.command=="operation-policy":
+                    enabled=True if args.enable else False if args.disable else None
+                    if enabled is not None or args.call_limit is not None or args.message_limit is not None:
+                        result=operations.set_policy(repo,enabled=enabled,call_limit=args.call_limit,message_limit=args.message_limit)
+                    else:
+                        result=operations.policy_report(repo)
+                elif args.command=="billable-plan":
+                    result=operations.prepare_quote(repo,settings,args.channel,args.destination,args.max_seconds,args.estimate_usd)
+                elif args.command=="billable-approve":
+                    result=operations.decide_quote(repo,args.quote_id,args.fingerprint,approved=not args.reject)
+                elif args.command=="billable-check":
+                    result=operations.check_billable(repo,settings,args.quote_id)
+                elif args.command=="whatsapp-consent":
+                    result=whatsapp.consent(repo,args.customer,args.recipient,args.grant,args.valid_minutes)
+                elif args.command=="whatsapp-queue":
+                    result=whatsapp.queue_notification(repo,args.ticket_id,args.template,args.request_id,args.approve)
+                else:
+                    result=whatsapp.status(repo,notification_id=args.notification_id,request_id=args.request_id)
+            _json(result)
         elif args.command == "webhook-keygen":
             from .webhooks import generate_keys
             _json(generate_keys(args.key_file, args.tenant, args.key_id))
@@ -287,7 +398,7 @@ def main():
     except (ValueError, RuntimeError, OSError, TimeoutError) as error:
         raise SystemExit(f"{type(error).__name__}: {error}") from None
     except Exception as error:
-        if args.command.startswith(("outbound", "webhook")):
+        if args.command.startswith(("outbound", "webhook", "handoff-", "recording-", "operation-", "billable-", "whatsapp-")):
             from ..business.service import BusinessError
             if isinstance(error, BusinessError):
                 print(json.dumps({"status": "denied", "error": error.code}))

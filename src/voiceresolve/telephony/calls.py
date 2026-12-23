@@ -25,12 +25,14 @@ class OutboundRequest:
     provider_mode: str
     max_seconds: int
     input_sha256: str
+    recording_retention_days: int | None = None
 
     def digest(self):
-        return sha256(json.dumps({
-            "destination": self.destination, "codec": self.codec, "provider_mode": self.provider_mode,
-            "max_seconds": self.max_seconds, "input_sha256": self.input_sha256,
-        }, sort_keys=True, separators=(",", ":")).encode()).hexdigest()
+        payload = {"destination": self.destination, "codec": self.codec, "provider_mode": self.provider_mode,
+                   "max_seconds": self.max_seconds, "input_sha256": self.input_sha256}
+        if self.recording_retention_days is not None:
+            payload["recording_retention_days"] = self.recording_retention_days
+        return sha256(json.dumps(payload, sort_keys=True, separators=(",", ":")).encode()).hexdigest()
 
 
 def authorize(repo):
@@ -59,6 +61,12 @@ def reserve(repo, routes, request: OutboundRequest, approved: bool):
     if (request.codec not in ("PCMU", "PCMA") or request.provider_mode not in ("fake", "local")
             or type(request.max_seconds) is not int or request.max_seconds <= 0):
         raise BusinessError(422, "invalid_outbound_request")
+    if request.recording_retention_days is not None:
+        from .recordings import MAX_RETENTION_DAYS, MAX_RECORD_SECONDS
+        if (type(request.recording_retention_days) is not int
+                or not 1 <= request.recording_retention_days <= MAX_RETENTION_DAYS
+                or request.max_seconds > MAX_RECORD_SECONDS):
+            raise BusinessError(422, "invalid_recording_retention_or_duration")
     conn = repo._conn
     fingerprint = request.digest()
     row = conn.execute(
@@ -70,7 +78,12 @@ def reserve(repo, routes, request: OutboundRequest, approved: bool):
          request.destination, request.codec, request.provider_mode, request.max_seconds),
     ).fetchone()
     if row:
+        from .operations import admit_local
+        admit_local(repo, "sip_local", row["call_id"])
         _event(conn, row, "outbound", "approved_local_dispatch")
+        if request.recording_retention_days is not None:
+            from .recordings import grant
+            grant(repo, row["call_id"], request.recording_retention_days)
         return row, True
     row = conn.execute(
         """SELECT * FROM voice_business.telephony_calls
@@ -130,4 +143,14 @@ def report(repo, *, call_id=None, request_id=None):
            WHERE tenant_id=%s AND call_id=%s ORDER BY sequence""",
         (repo.actor.tenant_id, row["call_id"]),
     ).fetchall()
-    return {**row, "events": events, "channel": "sip_local", "pstn_enabled": False}
+    handoff = conn.execute("SELECT * FROM voice_business.telephony_handoffs WHERE tenant_id=%s AND call_id=%s",
+                           (repo.actor.tenant_id, row["call_id"])).fetchone()
+    from .recordings import metadata
+    try:
+        recording = metadata(repo, row["call_id"])
+    except BusinessError as error:
+        if error.code != "recording_not_found":
+            raise
+        recording = None
+    return {**row, "events": events, "handoff": handoff, "recording": recording,
+            "channel": "sip_local", "pstn_enabled": False}

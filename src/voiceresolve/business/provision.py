@@ -57,6 +57,7 @@ def _tenant(conn, tenant_id: str, name: str, kind: str):
     existing = conn.execute("SELECT kind FROM voice_business.tenants WHERE tenant_id=%s", (tenant_id,)).fetchone()
     if existing is None or existing["kind"] != kind:
         raise ValueError("Existing tenant has incompatible kind")
+    conn.execute("INSERT INTO voice_business.operation_policies(tenant_id) VALUES (%s) ON CONFLICT DO NOTHING", (tenant_id,))
     conn.execute("""INSERT INTO voice_business.provider_access (tenant_id,capability,provider)
                     VALUES (%s,'embedding','ollama'),(%s,'stt','whisper'),(%s,'tts','platform')
                     ON CONFLICT DO NOTHING""", (tenant_id, tenant_id, tenant_id))

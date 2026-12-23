@@ -11,14 +11,17 @@ from psycopg.rows import dict_row
 
 SCHEMA = "voice_business"
 APP_ROLE = "vr_business_app"
-SCHEMA_VERSION = 6
+SCHEMA_VERSION = 8
 TENANT_TABLES = ("tenants", "principals")
 CUSTOMER_TABLES = ("customers", "orders", "payments", "refunds", "tickets")
 POLICY_TABLES = ("policy_documents", "policy_chunks", "policy_embeddings")
 TABLES = TENANT_TABLES + CUSTOMER_TABLES + POLICY_TABLES + ("workflow_checkpoints", "provider_access", "provider_usage_events",
                                                "telephony_calls", "telephony_call_events", "telephony_webhook_events",
                                                "callback_consents", "missed_calls", "missed_webhook_receipts",
-                                               "jobs", "job_outbox", "job_events")
+                                               "jobs", "job_outbox", "job_events", "telephony_handoffs",
+                                               "telephony_recordings", "telephony_recording_events", "operation_policies",
+                                               "operation_reservations", "billable_quotes", "whatsapp_consents",
+                                               "whatsapp_notifications")
 
 
 def local_dsn(value: str) -> str:
@@ -80,7 +83,7 @@ def migrate(admin_dsn: str) -> None:
         conn.execute("""CREATE TABLE IF NOT EXISTS voice_business.schema_version
                         (singleton boolean PRIMARY KEY CHECK (singleton), version integer NOT NULL)""")
         version = conn.execute("SELECT version FROM voice_business.schema_version").fetchone()
-        if version and version["version"] not in (1, 2, 3, 4, 5, SCHEMA_VERSION):
+        if version and version["version"] not in (1, 2, 3, 4, 5, 6, 7, SCHEMA_VERSION):
             raise ValueError("Unsupported business database schema version")
         if conn.execute("SELECT 1 FROM pg_roles WHERE rolname=%s", (APP_ROLE,)).fetchone() is None:
             conn.execute(sql.SQL("CREATE ROLE {} LOGIN NOINHERIT NOSUPERUSER NOCREATEDB NOCREATEROLE "
@@ -92,6 +95,8 @@ def migrate(admin_dsn: str) -> None:
         conn.execute(files("voiceresolve.business").joinpath("provider_schema.sql").read_text(encoding="utf-8"))
         conn.execute(files("voiceresolve.business").joinpath("telephony_schema.sql").read_text(encoding="utf-8"))
         conn.execute(files("voiceresolve.business").joinpath("jobs_schema.sql").read_text(encoding="utf-8"))
+        conn.execute(files("voiceresolve.business").joinpath("call_services_schema.sql").read_text(encoding="utf-8"))
+        conn.execute(files("voiceresolve.business").joinpath("messaging_schema.sql").read_text(encoding="utf-8"))
         role = sql.Identifier(APP_ROLE)
         conn.execute(sql.SQL("REVOKE ALL ON ALL TABLES IN SCHEMA voice_business FROM PUBLIC, {}").format(role))
         conn.execute(sql.SQL("GRANT USAGE ON SCHEMA voice_business TO {}").format(role))
@@ -124,6 +129,18 @@ def migrate(admin_dsn: str) -> None:
                            "job_outbox", "job_events"):
                 condition += (" AND current_setting('vr.role', true) IN "
                               "('tenant_admin','support_agent','telephony_webhook','telephony_worker')")
+            elif table == "telephony_handoffs":
+                condition += " AND current_setting('vr.role', true) IN ('tenant_admin','support_agent')"
+            elif table in ("telephony_recordings", "telephony_recording_events"):
+                condition += (" AND current_setting('vr.role', true) IN ('tenant_admin','support_agent')"
+                              " AND EXISTS (SELECT 1 FROM voice_business.telephony_calls c"
+                              f" WHERE c.tenant_id={table}.tenant_id AND c.call_id={table}.call_id)")
+            elif table == "operation_policies":
+                condition += " AND current_setting('vr.role', true) IN ('tenant_admin','support_agent','telephony_webhook')"
+            elif table == "whatsapp_notifications":
+                condition += " AND current_setting('vr.role', true) IN ('tenant_admin','support_agent','telephony_worker')"
+            elif table in ("operation_reservations", "billable_quotes", "whatsapp_consents"):
+                condition += " AND current_setting('vr.role', true) IN ('tenant_admin','support_agent')"
             elif table == "policy_documents":
                 condition += (" AND (current_setting('vr.role', true) IN ('tenant_admin','support_agent')"
                               " OR (current_setting('vr.role', true) = 'customer' AND audience = 'customer'))")
@@ -173,7 +190,7 @@ def migrate(admin_dsn: str) -> None:
                                   " AND granted_by=current_setting('vr.principal_id', true)"),
             "missed_calls": "current_setting('vr.role', true)='telephony_webhook'",
             "missed_webhook_receipts": "current_setting('vr.role', true)='telephony_webhook'",
-            "jobs": ("(kind='fixture' AND current_setting('vr.role', true) IN ('tenant_admin','support_agent')"
+            "jobs": ("(kind IN ('fixture','whatsapp_notification') AND current_setting('vr.role', true) IN ('tenant_admin','support_agent')"
                      " AND principal_id=current_setting('vr.principal_id', true))"
                      " OR (kind='missed_callback' AND current_setting('vr.role', true)='telephony_webhook')"),
             "job_outbox": "current_setting('vr.role', true) IN ('tenant_admin','support_agent','telephony_webhook')",
@@ -200,6 +217,46 @@ def migrate(admin_dsn: str) -> None:
                              "ON voice_business.jobs TO {}").format(role))
         conn.execute(sql.SQL("GRANT UPDATE (next_publish_at,publish_attempts,last_published_at,last_error) "
                              "ON voice_business.job_outbox TO {}").format(role))
+        for table, check in {
+            "telephony_handoffs": ("requested_by=current_setting('vr.principal_id',true) AND status='queued'"
+                                   " AND EXISTS (SELECT 1 FROM voice_business.telephony_calls c"
+                                   " WHERE c.tenant_id=telephony_handoffs.tenant_id"
+                                   " AND c.call_id=telephony_handoffs.call_id)"),
+            "telephony_recordings": "consented_by=current_setting('vr.principal_id',true) AND state='pending'",
+            "telephony_recording_events": "principal_id=current_setting('vr.principal_id',true)",
+        }.items():
+            name = sql.Identifier(SCHEMA, table)
+            conn.execute(sql.SQL("DROP POLICY IF EXISTS call_service_insert ON {}").format(name))
+            conn.execute(sql.SQL("CREATE POLICY call_service_insert ON {} AS RESTRICTIVE FOR INSERT TO vr_business_app"
+                                 " WITH CHECK ({})").format(name, sql.SQL(check)))
+            conn.execute(sql.SQL("GRANT INSERT ON {} TO {}").format(name, role))
+        conn.execute(sql.SQL("GRANT UPDATE (status,accepted_by,accepted_at,resolved_by,resolved_at)"
+                             " ON voice_business.telephony_handoffs TO {}").format(role))
+        conn.execute(sql.SQL("GRANT UPDATE (state,pcm,frames,pcm_sha256,recorded_at,revoked_at)"
+                             " ON voice_business.telephony_recordings TO {}").format(role))
+        for table, check in {
+            "operation_reservations": "principal_id=current_setting('vr.principal_id',true)",
+            "billable_quotes": "principal_id=current_setting('vr.principal_id',true) AND decision='pending'",
+            "whatsapp_consents": "current_setting('vr.role',true)='tenant_admin' AND granted_by=current_setting('vr.principal_id',true)",
+            "whatsapp_notifications": "principal_id=current_setting('vr.principal_id',true) AND status='queued'",
+        }.items():
+            name = sql.Identifier(SCHEMA, table)
+            conn.execute(sql.SQL("DROP POLICY IF EXISTS operation_insert ON {}").format(name))
+            conn.execute(sql.SQL("CREATE POLICY operation_insert ON {} AS RESTRICTIVE FOR INSERT TO vr_business_app"
+                                 " WITH CHECK ({})").format(name, sql.SQL(check)))
+            conn.execute(sql.SQL("GRANT INSERT ON {} TO {}").format(name, role))
+        for table in ("operation_policies", "billable_quotes", "whatsapp_consents"):
+            name = sql.Identifier(SCHEMA, table)
+            conn.execute(sql.SQL("DROP POLICY IF EXISTS operation_admin_update ON {}").format(name))
+            conn.execute(sql.SQL("CREATE POLICY operation_admin_update ON {} AS RESTRICTIVE FOR UPDATE TO vr_business_app"
+                                 " USING (current_setting('vr.role',true)='tenant_admin')"
+                                 " WITH CHECK (current_setting('vr.role',true)='tenant_admin')").format(name))
+        conn.execute(sql.SQL("GRANT UPDATE (enabled,call_daily_limit,message_daily_limit,updated_at)"
+                             " ON voice_business.operation_policies TO {}").format(role))
+        conn.execute(sql.SQL("GRANT UPDATE (decision,decided_by,decided_at) ON voice_business.billable_quotes TO {}").format(role))
+        conn.execute(sql.SQL("GRANT UPDATE (recipient,enabled,granted_by,expires_at,updated_at)"
+                             " ON voice_business.whatsapp_consents TO {}").format(role))
+        conn.execute(sql.SQL("GRANT UPDATE (status,detail,delivered_at) ON voice_business.whatsapp_notifications TO {}").format(role))
         conn.execute("INSERT INTO voice_business.schema_version VALUES (true, %s) ON CONFLICT (singleton) DO UPDATE SET version=EXCLUDED.version",
                      (SCHEMA_VERSION,))
 

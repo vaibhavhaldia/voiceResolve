@@ -61,10 +61,24 @@ def _callback(database, job, config, settings):
                         lambda chosen,mode: worker_factory(chosen,mode,lambda _: None)))
     except BusinessError as error:
         if error.code in ("callback_ineligible","callback_consent_revoked","outbound_forbidden",
-                          "outbound_destination_forbidden","invalid_outbound_duration"):
+                          "outbound_destination_forbidden","invalid_outbound_duration",
+                          "operation_disabled","operation_limit_reached"):
             return ("skipped",error.code,None,False,False)
         raise
     return _call_outcome(result["call"])
+
+
+def _notification(database,job,config):
+    from ..telephony.whatsapp import dispatch
+    credential=Credential.load(config.credentials,config.tenant,"agent")
+    toolkit=BusinessTools(BusinessService(database),config.tenant,credential.token,
+                          expected_principal=credential.principal_id)
+    with toolkit.authenticated() as repo:
+        row=dispatch(repo,job)
+    result={"notification_id":str(row["notification_id"]),"notification_status":row["status"]}
+    if row["status"]=="simulated_delivered":
+        return ("succeeded","notification_simulated_delivered",result,False,False)
+    return ("skipped",row["detail"],result,False,False)
 
 
 def _call_outcome(call):
@@ -86,6 +100,8 @@ def execute(database, config, settings, job_id, *, callback_runner=_callback):
                 outcome=("failed","fixture_transient_failure",None,True,False)
             else:
                 outcome=("succeeded","fixture_completed",{"attempt":job["attempts"]},False,False)
+        elif job["kind"]=="whatsapp_notification":
+            outcome=_notification(database,job,config)
         else:
             outcome=callback_runner(database,job,config,settings)
     except Exception:

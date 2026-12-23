@@ -20,7 +20,7 @@ business = ["psycopg[binary]>=3.2,<4", "fastapi>=0.121,<1", "uvicorn>=0.30,<1", 
 where = ["src"]
 
 [tool.setuptools.package-data]
-"voiceresolve.business" = ["schema.sql", "policy_schema.sql", "workflow_schema.sql", "provider_schema.sql", "telephony_schema.sql", "jobs_schema.sql"]
+"voiceresolve.business" = ["schema.sql", "policy_schema.sql", "workflow_schema.sql", "provider_schema.sql", "telephony_schema.sql", "jobs_schema.sql", "call_services_schema.sql", "messaging_schema.sql"]
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]

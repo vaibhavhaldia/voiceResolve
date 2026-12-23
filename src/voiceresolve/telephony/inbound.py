@@ -15,7 +15,8 @@ from ..live.lifecycle import SessionLimitError, session_slot
 from ..live.media import FrameBuffer, FRAME_SAMPLES
 from ..live.rooms import RoomScope
 from ..live.vad import SpeechEndpoint
-from .codecs import PACKET_MS, TelephoneResampler, packet_audio
+from .codecs import PACKET_MS, TelephoneResampler, packet_audio, decode_pcm
+from .handoff import HandoffResponder
 from .rtp import RTPDiscontinuity, RTPReceiver, RTPSender
 from .sip import HOST, SIPMessage, header_tag, parse_sdp, response, sdp
 
@@ -102,6 +103,8 @@ class InboundDialog:
             return
         try:
             pcm = self.receiver.accept(data)
+            if self.gateway.recorder is not None and pcm:
+                self.gateway.recorder.capture(0,pcm)
             if self.receiving and pcm:
                 normalized = self.resampler.push(pcm)
                 frame_bytes = FRAME_SAMPLES * 2
@@ -119,6 +122,8 @@ class InboundDialog:
         if self.state == "awaiting_ack":
             self.state = "active"
             self.ack.set()
+            if self.gateway.recorder is not None:
+                self.gateway.recorder.start()
             self.emit("call.active", identity_verified=False)
 
     def end(self, reason):
@@ -149,6 +154,8 @@ class InboundDialog:
         result = await worker.handle(endpoint.audio, turn=turn)
         for index, payload in enumerate(packet_audio(result.audio, self.codec)):
             self.media.sendto(self.sender.packet(payload, marker=index == 0), self.remote_rtp)
+            if self.gateway.recorder is not None:
+                self.gateway.recorder.capture(1,decode_pcm(payload,self.codec))
             await asyncio.sleep(PACKET_MS / 1000)
         self.completed_turns += 1
         self.emit("call.turn_completed", turn_id=result.turn.turn_id,
@@ -174,8 +181,12 @@ class InboundDialog:
                 self.emit("call.answered")
                 await asyncio.wait_for(self.ack.wait(), self.gateway.settings.live_idle_timeout_seconds)
                 worker = self.gateway.worker_factory(self.scope)
+                worker.llm = HandoffResponder(worker.llm,self.gateway.handoff_queue)
                 while self.completed_turns < self.gateway.settings.live_max_utterances:
                     await self._listen(worker)
+                    if worker.llm.handoff_requested:
+                        self.emit("call.handoff_fallback")
+                        break
                 self.receiving = False
                 await asyncio.Future()  # Retain the established dialog until BYE or the call deadline.
         except asyncio.CancelledError:
@@ -214,11 +225,19 @@ class InboundDialog:
 class SIPGateway(asyncio.DatagramProtocol):
     """UDP loopback-only SIP UAS with per-call media, dispatch and admission."""
 
-    def __init__(self, settings: Settings, routes: InboundRoutes, worker_factory, emit=lambda _: None):
+    def __init__(self, settings: Settings, routes: InboundRoutes, worker_factory, emit=lambda _: None,
+                 *, expected_call_id=None, expected_destination=None, handoff_queue=None, recorder=None):
         settings.validate_local_policy()
         self.settings = settings
         self.routes = routes
         self.worker_factory = worker_factory
+        if ((handoff_queue is not None or recorder is not None)
+                and (expected_call_id is None or expected_destination is None)):
+            raise ValueError("Call services require an authorized call ID and destination")
+        self.expected_call_id=expected_call_id
+        self.expected_destination=expected_destination
+        self.handoff_queue=handoff_queue
+        self.recorder=recorder
         self.emit = emit
         self.transport = None
         self.dialogs = {}
@@ -297,6 +316,12 @@ class SIPGateway(asyncio.DatagramProtocol):
             self._cancel(dialog, request, data)
 
     def _invite(self, request, data, peer, key, dialed):
+        if self.expected_call_id is not None and (
+            request.call_id != self.expected_call_id or dialed != self.expected_destination
+            or self.dialogs or self.closed
+        ):
+            self.send(response(request,481),peer)
+            return
         if header_tag(request.headers["to"]):
             self.send(response(request, 481), peer)
             return

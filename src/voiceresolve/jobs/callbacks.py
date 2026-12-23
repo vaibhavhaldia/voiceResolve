@@ -56,6 +56,9 @@ def _eligibility(conn,tenant,event,routes,occurred):
     policy=conn.execute("SELECT business_enabled FROM voice_business.tenants WHERE tenant_id=%s",(tenant,)).fetchone()
     if not policy or not policy["business_enabled"]:
         return "business_disabled",None
+    operation=conn.execute("SELECT enabled FROM voice_business.operation_policies WHERE tenant_id=%s",(tenant,)).fetchone()
+    if not operation or not operation["enabled"]:
+        return "operation_disabled",None
     now=conn.execute("SELECT clock_timestamp() AS now").fetchone()["now"]
     age=(now-occurred).total_seconds()
     if age< -300 or age>CALLBACK_WINDOW_SECONDS:

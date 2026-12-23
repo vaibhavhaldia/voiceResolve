@@ -394,3 +394,39 @@ The existing demo PostgreSQL database migrated from schema v5 to v6 and the rest
 A separate actual local HTTP and Celery integration smoke used a temporary private HMAC key and synthetic commerce extension 7019 with admin-recorded consent. A verified missed-call event received HTTP 200 with eligibility eligible and a queued job ID. The identical delivery returned duplicate true and the same job ID. The worker completed the callback on its first attempt using the real loopback SIP/RTP transport and fake local voice providers, recording one outbound call ID with status completed. Temporary consent was revoked after the smoke. No carrier charges occurred.
 
 The final full regression suite passed 284 Python and 3 JavaScript tests. Job and callback coverage includes bounded failure/retry, stale lease fencing, outbox delivery failure and republishing, consent and cooldown eligibility, signed event/deduplication conflicts, revocation, tenant scope, transactional rollback, and interruption after a completed outbound call. A recovered callback job reconciled the original completed call with no new dispatch.
+
+## Phase 5 Steps 47–48 observed results
+
+291 Python and 3 JavaScript tests passed. The demo database migrated additively from schema v6 to v7, and the restricted runtime role/RLS check passed. A real authorized local SIP call used the synthetic English human-support utterance and installed local Whisper and platform TTS. The explicit human intent was intercepted before ordinary model generation. The scoped handoff record was queued with a general-support category, English language, one user turn, unresolved status and unverified identity. An authorized tenant administrator accepted and resolved the queue entry.
+
+| Real local consented recording | Observed |
+|---|---:|
+| State after call completed | available |
+| Sample rate | 8,000 Hz |
+| Channels | 2 |
+| Recorded frames | 121,884 |
+| Recorded duration | 15.2355 seconds |
+| Requested retention | 1 day |
+| Private local WAV export mode | 0600 |
+| State after explicit revocation | revoked |
+| Attempted playback after revocation | recording_unavailable |
+
+The temporary export was inspected and removed, and consent for the demo recording was revoked. Integration tests verified negative/positive human requests, accurate controlled fallback when queuing fails, idempotent queue claims, role and tenant access, absence of recording with no explicit consent, conflict when recording consent changes for the original request ID, revocation during a live call, deadline-based playback denial before physical cleanup of the stored PCM value, and expired-object purge. The final checks included rejecting different destinations or a second SIP dialog on a capture-enabled gateway. These are local synthetic consent and controlled handoff observations; carrier consent and live human-agent media transfer remain provider integration work.
+
+## Phase 5 Steps 49–51 observed results
+
+299 Python and 3 JavaScript tests passed. Existing demo PostgreSQL migrated to v8 and passed the restricted runtime role check. A fresh fintech Celery worker delivered one consented synthetic ticket confirmation and one follow-up over the durable local job system. Repeating the confirmation request returned the existing notification. Both delivery and job state reported simulated_delivered/succeeded. The synthetic fintech consent was revoked after the smoke.
+
+The original commerce smoke was consumed by another active worker before the new worker became ready, exhausting the new notification jobs. The v8 cleanup reconciled those still-pending notifications to failed; the fresh fintech run verified both templates. Restart existing workers and relays when deploying a changed job-type implementation.
+
+| Integration check | Observed |
+|---|---|
+| Approved hypothetical PSTN quote, $0.01 estimate | external_operations_disabled |
+| Two concurrent requests beyond the last free daily call slot | operation_limit_reached |
+| Zero simulated message limit | notification skipped, no delivery reservation |
+| Consent withdrawn or follow-up ticket status changed | notification skipped |
+| Tenant kill switch with queued callback and message | both skipped, subsequent call admission denied |
+| Injected loss after committed simulated delivery | recovered one delivery and one reservation |
+| Real loopback SIP provider failure | terminal failed/timed-out call; repeat recovered same call ID |
+
+External spend remained zero. All notification transport and billable estimates were synthetic; no carrier billing, actual WhatsApp receipts or live external media delivery was measured.
