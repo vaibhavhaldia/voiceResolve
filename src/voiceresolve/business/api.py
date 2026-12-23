@@ -20,7 +20,7 @@ from .provider_access import MeteredEmbedder, ProviderGate, usage_report
 
 
 
-def create_app(database: Database, *, policy_embedder=None, webhook_keys=None) -> FastAPI:
+def create_app(database: Database, *, policy_embedder=None, webhook_keys=None, callback_routes=None) -> FastAPI:
     service = BusinessService(database)
     bearer = HTTPBearer(auto_error=False)
 
@@ -142,7 +142,7 @@ def create_app(database: Database, *, policy_embedder=None, webhook_keys=None) -
                 raise BusinessError(413, "webhook_body_too_large")
             body.extend(chunk)
         return await asyncio.to_thread(ingest, database, webhook_keys, tenant_id,
-                                       key_id, timestamp, signature, bytes(body))
+                                       key_id, timestamp, signature, bytes(body), callback_routes=callback_routes)
 
     @app.get("/v1/tenants/{tenant_id}/telephony/calls/{call_id}")
     def call_status(call_id: str, repo: Repo):

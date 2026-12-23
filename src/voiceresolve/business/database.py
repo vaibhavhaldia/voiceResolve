@@ -11,12 +11,14 @@ from psycopg.rows import dict_row
 
 SCHEMA = "voice_business"
 APP_ROLE = "vr_business_app"
-SCHEMA_VERSION = 5
+SCHEMA_VERSION = 6
 TENANT_TABLES = ("tenants", "principals")
 CUSTOMER_TABLES = ("customers", "orders", "payments", "refunds", "tickets")
 POLICY_TABLES = ("policy_documents", "policy_chunks", "policy_embeddings")
 TABLES = TENANT_TABLES + CUSTOMER_TABLES + POLICY_TABLES + ("workflow_checkpoints", "provider_access", "provider_usage_events",
-                                               "telephony_calls", "telephony_call_events", "telephony_webhook_events")
+                                               "telephony_calls", "telephony_call_events", "telephony_webhook_events",
+                                               "callback_consents", "missed_calls", "missed_webhook_receipts",
+                                               "jobs", "job_outbox", "job_events")
 
 
 def local_dsn(value: str) -> str:
@@ -78,7 +80,7 @@ def migrate(admin_dsn: str) -> None:
         conn.execute("""CREATE TABLE IF NOT EXISTS voice_business.schema_version
                         (singleton boolean PRIMARY KEY CHECK (singleton), version integer NOT NULL)""")
         version = conn.execute("SELECT version FROM voice_business.schema_version").fetchone()
-        if version and version["version"] not in (1, 2, 3, 4, SCHEMA_VERSION):
+        if version and version["version"] not in (1, 2, 3, 4, 5, SCHEMA_VERSION):
             raise ValueError("Unsupported business database schema version")
         if conn.execute("SELECT 1 FROM pg_roles WHERE rolname=%s", (APP_ROLE,)).fetchone() is None:
             conn.execute(sql.SQL("CREATE ROLE {} LOGIN NOINHERIT NOSUPERUSER NOCREATEDB NOCREATEROLE "
@@ -89,6 +91,7 @@ def migrate(admin_dsn: str) -> None:
         conn.execute(files("voiceresolve.business").joinpath("workflow_schema.sql").read_text(encoding="utf-8"))
         conn.execute(files("voiceresolve.business").joinpath("provider_schema.sql").read_text(encoding="utf-8"))
         conn.execute(files("voiceresolve.business").joinpath("telephony_schema.sql").read_text(encoding="utf-8"))
+        conn.execute(files("voiceresolve.business").joinpath("jobs_schema.sql").read_text(encoding="utf-8"))
         role = sql.Identifier(APP_ROLE)
         conn.execute(sql.SQL("REVOKE ALL ON ALL TABLES IN SCHEMA voice_business FROM PUBLIC, {}").format(role))
         conn.execute(sql.SQL("GRANT USAGE ON SCHEMA voice_business TO {}").format(role))
@@ -117,6 +120,10 @@ def migrate(admin_dsn: str) -> None:
                               " AND c.call_id=telephony_call_events.call_id)")
             elif table == "telephony_webhook_events":
                 condition += " AND current_setting('vr.role', true) IN ('tenant_admin','telephony_webhook')"
+            elif table in ("callback_consents", "missed_calls", "missed_webhook_receipts", "jobs",
+                           "job_outbox", "job_events"):
+                condition += (" AND current_setting('vr.role', true) IN "
+                              "('tenant_admin','support_agent','telephony_webhook','telephony_worker')")
             elif table == "policy_documents":
                 condition += (" AND (current_setting('vr.role', true) IN ('tenant_admin','support_agent')"
                               " OR (current_setting('vr.role', true) = 'customer' AND audience = 'customer'))")
@@ -160,6 +167,39 @@ def migrate(admin_dsn: str) -> None:
                              "voice_business.telephony_webhook_events TO {}").format(role))
         conn.execute(sql.SQL("GRANT UPDATE (status,sequence,updated_at,ended_at) ON voice_business.telephony_calls "
                              "TO {}").format(role))
+        # Internal job roles are entered only through authenticated worker/operator or signed webhook paths.
+        restrictions = {
+            "callback_consents": ("current_setting('vr.role', true)='tenant_admin'"
+                                  " AND granted_by=current_setting('vr.principal_id', true)"),
+            "missed_calls": "current_setting('vr.role', true)='telephony_webhook'",
+            "missed_webhook_receipts": "current_setting('vr.role', true)='telephony_webhook'",
+            "jobs": ("(kind='fixture' AND current_setting('vr.role', true) IN ('tenant_admin','support_agent')"
+                     " AND principal_id=current_setting('vr.principal_id', true))"
+                     " OR (kind='missed_callback' AND current_setting('vr.role', true)='telephony_webhook')"),
+            "job_outbox": "current_setting('vr.role', true) IN ('tenant_admin','support_agent','telephony_webhook')",
+            "job_events": "current_setting('vr.role', true) IN ('tenant_admin','support_agent','telephony_webhook','telephony_worker')",
+        }
+        for table, check in restrictions.items():
+            name = sql.Identifier(SCHEMA, table)
+            conn.execute(sql.SQL("DROP POLICY IF EXISTS job_insert ON {}").format(name))
+            conn.execute(sql.SQL("CREATE POLICY job_insert ON {} AS RESTRICTIVE FOR INSERT TO vr_business_app "
+                                 "WITH CHECK ({})").format(name, sql.SQL(check)))
+            conn.execute(sql.SQL("GRANT INSERT ON {} TO {}").format(name, role))
+        for table, check in {
+            "callback_consents": "current_setting('vr.role', true)='tenant_admin'",
+            "jobs": "current_setting('vr.role', true)='telephony_worker'",
+            "job_outbox": "current_setting('vr.role', true)='telephony_worker'",
+        }.items():
+            name = sql.Identifier(SCHEMA, table)
+            conn.execute(sql.SQL("DROP POLICY IF EXISTS job_update ON {}").format(name))
+            conn.execute(sql.SQL("CREATE POLICY job_update ON {} AS RESTRICTIVE FOR UPDATE TO vr_business_app "
+                                 "USING ({}) WITH CHECK ({})").format(name, sql.SQL(check), sql.SQL(check)))
+        conn.execute(sql.SQL("GRANT UPDATE (granted_by,enabled,expires_at,updated_at) "
+                             "ON voice_business.callback_consents TO {}").format(role))
+        conn.execute(sql.SQL("GRANT UPDATE (status,attempts,sequence,available_at,lease_until,claim_token,result,last_error,updated_at) "
+                             "ON voice_business.jobs TO {}").format(role))
+        conn.execute(sql.SQL("GRANT UPDATE (next_publish_at,publish_attempts,last_published_at,last_error) "
+                             "ON voice_business.job_outbox TO {}").format(role))
         conn.execute("INSERT INTO voice_business.schema_version VALUES (true, %s) ON CONFLICT (singleton) DO UPDATE SET version=EXCLUDED.version",
                      (SCHEMA_VERSION,))
 

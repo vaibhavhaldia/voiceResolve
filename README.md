@@ -1574,3 +1574,119 @@ python -m pytest -q tests/test_telephony_outbound.py
 python -m pytest -q
 npm test --prefix web
 ```
+
+### Steps 45–46 developer acceptance
+
+The optional Celery job system uses PostgreSQL as the durable job, lifecycle and transactional outbox store. Its default development broker is Kombu's private filesystem transport, which requires no running Valkey service. A loopback Valkey/Redis broker can be selected with `VOICE_JOB_BROKER_URL=redis://127.0.0.1:6379/0`. The filesystem broker was used for the real worker acceptance. The queue message carries only the tenant and job UUID; retries and completion are recorded in PostgreSQL.
+
+Setup from the project root:
+
+```sh
+source .venv/bin/activate
+export PYTHONPATH=src
+python -m pip install -e '.[business,jobs]'
+bash scripts/business_db.sh start
+eval "$(bash scripts/business_db.sh env)"
+python -m voiceresolve.business migrate
+python -m voiceresolve.business check
+```
+
+#### Step 45 — Celery worker, durable jobs and bounded backoff
+
+Start the tenant-bound Celery worker in a separate terminal:
+
+```sh
+source .venv/bin/activate
+export PYTHONPATH=src
+eval "$(bash scripts/business_db.sh env)"
+python -m voiceresolve.jobs worker --tenant commerce \
+  --callback-wav datasets/voice-en/1.0.0/audio/order-status.wav --providers fake
+```
+
+Start the outbox relay in another terminal:
+
+```sh
+source .venv/bin/activate
+export PYTHONPATH=src
+eval "$(bash scripts/business_db.sh env)"
+python -m voiceresolve.jobs dispatch --tenant commerce --watch
+```
+
+Use the original terminal to queue a deterministic retry fixture:
+
+```sh
+VR_JOB="step45-$(date +%s)"
+python -m voiceresolve.jobs enqueue-fixture --tenant commerce --principal agent --request-id "$VR_JOB" --fail-first 2
+sleep 10
+python -m voiceresolve.jobs status --tenant commerce --principal agent --request-id "$VR_JOB"
+```
+
+Expected lifecycle: `queued → running → retry_wait → running → retry_wait → running → succeeded`, with three attempts and backoff of 2 and 4 seconds. A fixture with `--fail-first 3` exhausts the job's three attempts and records `failed`. Repeating the original enqueue command returns the existing job UUID; changing its payload for the same request ID returns `job_idempotency_conflict`.
+
+Stop/restart the worker or relay to exercise durable queue recovery. The dispatcher commits a timed delivery reservation before publishing, republishes eligible jobs after the visibility interval, and backs off on broker failures. A worker holds a 90-second fenced claim lease. After expiration, another delivery can recover the job within its attempt cap. Duplicate messages and stale claim tokens cannot perform a second state transition. Use `dispatch --tenant commerce` without `--watch` to publish one batch manually.
+
+#### Step 46 — Eligible missed-call callback
+
+Keep the worker and relay running. Use the existing private webhook key file from Step 44; if it has not been created, run:
+
+```sh
+python -m voiceresolve.telephony webhook-keygen --tenant commerce --tenant fintech
+```
+
+Start the authenticated webhook API in a separate terminal:
+
+```sh
+source .venv/bin/activate
+export PYTHONPATH=src
+eval "$(bash scripts/business_db.sh env)"
+python -m voiceresolve.business serve --port 8000 --webhook-keys output/telephony/webhook-keys.json
+```
+
+Record explicit **synthetic test-destination consent** as a tenant administrator:
+
+```sh
+python -m voiceresolve.jobs callback-consent --tenant commerce --principal admin --dial 7001 --grant
+```
+
+Send a signed synthetic missed-call notification. Preserve the variables to repeat the identical event:
+
+```sh
+VR_MISSED=$(python -c 'import uuid; print(uuid.uuid4())')
+VR_EVENT="step46-$(date +%s)"
+VR_OCCURRED=$(date +%s)
+
+python -m voiceresolve.telephony webhook-send-missed \
+  --tenant commerce --inbound-call-id "$VR_MISSED" \
+  --event-id "$VR_EVENT" --dial 7001 --reason no_answer \
+  --occurred-at "$VR_OCCURRED" --verified-destination \
+  | tee /tmp/vr-missed-call.json
+```
+
+The response should contain `eligibility: eligible` and a new job UUID. Repeat the exact command with the same IDs; expect `duplicate: true` and the same job. The worker processes it over the existing authorized local SIP outbound path using the tenant agent's private credential:
+
+```sh
+VR_CALLBACK_JOB=$(python -c 'import json; print(json.load(open("/tmp/vr-missed-call.json"))["result"]["job_id"])')
+python -m voiceresolve.jobs status --tenant commerce --principal admin --job-id "$VR_CALLBACK_JOB"
+```
+
+Expected `status: succeeded` with one completed outbound call ID in `result`. The fixture worker uses the supplied existing synthetic WAV. For a local greeting with real providers, render an explicit synthetic greeting WAV using `python -m voiceresolve synthesize "Hello, this is VoiceResolve returning your support call." output/telephony/callback-greeting.wav`, then start the worker with `--callback-wav output/telephony/callback-greeting.wav --providers local`.
+
+Eligibility requires the signed provider's verified local destination, the tenant-owned route, an active recorded consent, an enabled tenant, occurrence within 30 minutes, and no eligible callback for that destination in the previous five minutes. The job and consent are rechecked in the outbound admission transaction. The same missed-call UUID cannot enqueue another job even if a new delivery event ID is used. An unverified SIP From header is insufficient to schedule a callback.
+
+Revoke the demo consent when finished:
+
+```sh
+python -m voiceresolve.jobs callback-consent --tenant commerce --principal admin --dial 7001 --revoke
+```
+
+A fresh signed missed call after revocation returns `eligibility: consent_required`. A previously queued callback is skipped if consent was revoked before its outbound admission. A crash after an admitted call is recovered by reconciling the original stable call request; terminal failure or an unresolved outcome never automatically creates a second outbound call.
+
+Run regressions:
+
+```sh
+python -m pytest -q tests/test_jobs_callbacks.py
+python -m pytest -q
+npm test --prefix web
+```
+
+Stop the API, worker and relay with Ctrl-C. These steps use synthetic loopback calls and the local provider signature protocol. External PSTN remains disabled.

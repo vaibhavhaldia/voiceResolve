@@ -105,6 +105,7 @@ def main():
     serve = commands.add_parser("serve", help="Start the business HTTP API on loopback")
     serve.add_argument("--port", type=int, default=8000)
     serve.add_argument("--webhook-keys", type=Path, help="Private tenant webhook key file")
+    serve.add_argument("--callback-routes", type=Path, help="Trusted local callback destination map")
     args = parser.parse_args()
     try:
         if args.command == "provider-usage":
@@ -188,7 +189,9 @@ def main():
                 from ..telephony.webhooks import WebhookKeys
                 key_path = args.webhook_keys or os.environ.get("VOICE_TELEPHONY_WEBHOOK_KEYS_FILE")
                 keys = WebhookKeys.load(Path(key_path)) if key_path else None
-                uvicorn.run(create_app(database, webhook_keys=keys), host="127.0.0.1", port=args.port, access_log=False)
+                from ..telephony.inbound import InboundRoutes
+                routes = InboundRoutes.load(args.callback_routes) if args.callback_routes else None
+                uvicorn.run(create_app(database, webhook_keys=keys, callback_routes=routes), host="127.0.0.1", port=args.port, access_log=False)
             return
         admin = os.environ.get("VOICE_BUSINESS_ADMIN_DSN", "")
         if args.command == "migrate":

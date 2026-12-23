@@ -161,9 +161,15 @@ def _webhook_send(args):
     if not 1 <= args.port <= 65535:
         raise ValueError("Invalid local HTTP port")
     keys = WebhookKeys.load(args.key_file)
-    body = json.dumps({"schema_version": 1, "event_id": args.event_id,
-                       "call_id": args.call_id, "status": args.status},
-                      separators=(",", ":"), sort_keys=True).encode()
+    if args.command == "webhook-send-missed":
+        event = {"schema_version": 1, "event_type": "missed_call", "event_id": args.event_id,
+                 "inbound_call_id": args.inbound_call_id, "destination": args.dial,
+                 "reason": args.reason, "verified_destination": args.verified_destination,
+                 "occurred_at": args.occurred_at}
+    else:
+        event = {"schema_version": 1, "event_id": args.event_id,
+                 "call_id": args.call_id, "status": args.status}
+    body = json.dumps(event, separators=(",", ":"), sort_keys=True).encode()
     timestamp = str(args.timestamp if args.timestamp is not None else int(time.time()))
     signature = keys.sign(args.tenant, args.key_id, timestamp, body)
     if args.tamper:
@@ -239,6 +245,19 @@ def main():
     hook.add_argument("--port", type=int, default=8000)
     hook.add_argument("--timestamp", type=int)
     hook.add_argument("--tamper", action="store_true", help="Simulate alteration after signing")
+    missed = commands.add_parser("webhook-send-missed", help="Send a signed synthetic missed-call event")
+    missed.add_argument("--tenant", required=True)
+    missed.add_argument("--inbound-call-id", required=True)
+    missed.add_argument("--event-id", required=True)
+    missed.add_argument("--dial", required=True)
+    missed.add_argument("--reason", choices=("no_answer","busy","abandoned"), default="no_answer")
+    missed.add_argument("--verified-destination", action="store_true")
+    missed.add_argument("--occurred-at", type=int, required=True)
+    missed.add_argument("--key-file", type=Path, default=WEBHOOK_KEYS)
+    missed.add_argument("--key-id", default="local-v1")
+    missed.add_argument("--port", type=int, default=8000)
+    missed.add_argument("--timestamp", type=int)
+    missed.add_argument("--tamper", action="store_true")
     args = parser.parse_args()
     try:
         settings = Settings.from_env()
@@ -258,7 +277,7 @@ def main():
         elif args.command == "webhook-keygen":
             from .webhooks import generate_keys
             _json(generate_keys(args.key_file, args.tenant, args.key_id))
-        elif args.command == "webhook-send":
+        elif args.command in ("webhook-send", "webhook-send-missed"):
             _webhook_send(args)
         else:
             asyncio.run(_probe(args, settings))

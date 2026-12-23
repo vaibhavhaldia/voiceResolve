@@ -118,11 +118,25 @@ class WebhookEvent(BaseModel):
     status: Literal["ringing", "answered", "completed", "rejected", "failed", "timed_out", "cancelled"]
 
 
-def ingest(database, keys, tenant, key_id, timestamp, signature, body):
+class MissedCallEvent(BaseModel):
+    model_config = ConfigDict(extra="forbid", strict=True)
+    schema_version: Literal[1]
+    event_type: Literal["missed_call"]
+    event_id: str = Field(pattern=r"^[A-Za-z0-9._:-]{1,100}$")
+    inbound_call_id: str = Field(pattern=r"^[0-9a-fA-F-]{32,36}$")
+    destination: str = Field(pattern=r"^[0-9]{1,15}$")
+    reason: Literal["no_answer","busy","abandoned"]
+    verified_destination: bool
+    occurred_at: int = Field(ge=0, le=4102444800)
+
+
+def ingest(database, keys, tenant, key_id, timestamp, signature, body, *, callback_routes=None):
     signed_at = keys.verify(tenant, key_id, timestamp, signature, body)
     try:
-        event = WebhookEvent.model_validate(json.loads(body, object_pairs_hook=_unique))
-        call_id = UUID(event.call_id)
+        data = json.loads(body, object_pairs_hook=_unique)
+        missed = isinstance(data,dict) and data.get("event_type")=="missed_call"
+        event = (MissedCallEvent if missed else WebhookEvent).model_validate(data)
+        call_id = UUID(event.inbound_call_id if missed else event.call_id)
     except (ValidationError, ValueError, UnicodeError):
         raise BusinessError(422, "invalid_webhook_event") from None
     fingerprint = sha256(body).hexdigest()
@@ -136,6 +150,14 @@ def ingest(database, keys, tenant, key_id, timestamp, signature, body):
             """SELECT body_sha256,call_id,disposition FROM voice_business.telephony_webhook_events
                WHERE tenant_id=%s AND event_id=%s""", (tenant, event.event_id),
         ).fetchone()
+        if missed:
+            if existing:
+                raise BusinessError(409,"webhook_event_conflict")
+            from ..jobs.callbacks import ingest_missed
+            return ingest_missed(conn,tenant,event,key_id,fingerprint,signed_at,callback_routes)
+        if conn.execute("SELECT 1 FROM voice_business.missed_webhook_receipts WHERE tenant_id=%s AND event_id=%s",
+                        (tenant,event.event_id)).fetchone():
+            raise BusinessError(409,"webhook_event_conflict")
         if existing:
             if existing["body_sha256"] != fingerprint:
                 raise BusinessError(409, "webhook_event_conflict")
