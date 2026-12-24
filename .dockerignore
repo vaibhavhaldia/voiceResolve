@@ -1,0 +1,16 @@
+**
+!pyproject.toml
+!src/
+!src/voiceresolve/
+!src/voiceresolve/**/*.py
+!src/voiceresolve/**/*.sql
+!deploy/
+!deploy/runtime.py
+!dashboard/
+!dashboard/package*.json
+!dashboard/next.config.ts
+!dashboard/tsconfig.json
+!dashboard/app/
+!dashboard/app/**
+!dashboard/lib/
+!dashboard/lib/**

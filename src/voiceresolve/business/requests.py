@@ -24,6 +24,13 @@ class PolicyRequest(BaseModel):
 
 
 
+class TenantSettingsRequest(BaseModel):
+    model_config = ConfigDict(extra="forbid", strict=True)
+    business_enabled: bool
+    orders_enabled: bool
+    refunds_enabled: bool
+
+
 class OperationPolicyRequest(BaseModel):
     model_config = ConfigDict(extra="forbid", strict=True)
     enabled: bool | None = None
@@ -59,3 +66,16 @@ class BillableDecisionRequest(BaseModel):
     model_config = ConfigDict(extra="forbid", strict=True)
     fingerprint: str = Field(pattern=r"^[0-9a-f]{64}$")
     approved: bool
+
+
+class InvestigationRequest(BaseModel):
+    model_config = ConfigDict(extra="forbid", strict=True)
+    query: Annotated[str, StringConstraints(strip_whitespace=True, min_length=1, max_length=500)]
+
+
+class ByokRequest(BaseModel):
+    model_config = ConfigDict(extra="forbid", strict=True)
+    provider: Literal["openai", "anthropic", "twilio", "whatsapp"]
+    credential: str = Field(min_length=8, max_length=512, pattern=r"^[!-~]+$", repr=False)
+    monthly_cap_usd: str = Field(pattern=r"^[0-9]{1,6}(\.[0-9]{1,6})?$")
+    session_cap_usd: str = Field(pattern=r"^[0-9]{1,6}(\.[0-9]{1,6})?$")

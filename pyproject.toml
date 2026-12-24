@@ -10,17 +10,18 @@ requires-python = ">=3.12"
 dependencies = ["numpy>=1.26,<3", "scipy>=1.11,<2", "sounddevice>=0.5,<1", "faster-whisper>=1.2,<2", "httpx>=0.27,<1"]
 
 [project.optional-dependencies]
-dev = ["pytest>=8,<10"]
+dev = ["pytest>=8,<10", "PyYAML>=6,<7"]
+observability = ["opentelemetry-sdk==1.46.2", "opentelemetry-exporter-otlp-proto-http==1.46.2"]
 live = ["livekit>=1.4,<2", "livekit-api>=1.2,<2"]
 dashboard = ["streamlit>=1.40,<2"]
 jobs = ["celery[redis]>=5.4,<6", "psycopg[binary]>=3.2,<4"]
-business = ["psycopg[binary]>=3.2,<4", "fastapi>=0.121,<1", "uvicorn>=0.30,<1", "mcp>=1.15,<2", "langgraph>=0.6,<2"]
+business = ["psycopg[binary]>=3.2,<4", "fastapi>=0.121,<1", "uvicorn>=0.30,<1", "mcp>=1.15,<2", "langgraph>=0.6,<2", "cryptography>=45,<52"]
 
 [tool.setuptools.packages.find]
 where = ["src"]
 
 [tool.setuptools.package-data]
-"voiceresolve.business" = ["schema.sql", "policy_schema.sql", "workflow_schema.sql", "provider_schema.sql", "telephony_schema.sql", "jobs_schema.sql", "call_services_schema.sql", "messaging_schema.sql"]
+"voiceresolve.business" = ["schema.sql", "policy_schema.sql", "workflow_schema.sql", "provider_schema.sql", "telephony_schema.sql", "jobs_schema.sql", "call_services_schema.sql", "messaging_schema.sql", "mobile_history_schema.sql", "byok_schema.sql"]
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]

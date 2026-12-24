@@ -7,14 +7,16 @@ from typing import Annotated, Literal
 
 from fastapi import Depends, FastAPI, Header, Query, Request, Response
 from fastapi.exceptions import RequestValidationError
-from fastapi.responses import JSONResponse
+from fastapi.responses import JSONResponse, StreamingResponse
 from fastapi.security import HTTPAuthorizationCredentials, HTTPBearer
 import psycopg
 
+from ..observability import BusinessTelemetry, configured
 from .database import Database
 from .service import BusinessError, BusinessService, ScopedRepository
-from .requests import (TicketRequest, PolicyRequest, OperationPolicyRequest, WhatsAppConsentRequest,
-                       WhatsAppQueueRequest, BillableQuoteRequest, BillableDecisionRequest)
+from .requests import (TicketRequest, PolicyRequest, TenantSettingsRequest, OperationPolicyRequest, WhatsAppConsentRequest,
+                       WhatsAppQueueRequest, BillableQuoteRequest, BillableDecisionRequest,
+                       ByokRequest, InvestigationRequest)
 from .policies.embedding import EmbeddingError, OllamaEmbedder
 from .policies.retrieval import retrieve
 from .provider_access import MeteredEmbedder, ProviderGate, usage_report
@@ -24,13 +26,21 @@ from .provider_access import MeteredEmbedder, ProviderGate, usage_report
 def create_app(database: Database, *, policy_embedder=None, webhook_keys=None, callback_routes=None) -> FastAPI:
     service = BusinessService(database)
     bearer = HTTPBearer(auto_error=False)
+    telemetry = configured("business")
 
     @asynccontextmanager
     async def lifespan(_app):
-        database.check()
-        yield
+        try:
+            database.check()
+            yield
+        finally:
+            if telemetry:
+                await asyncio.to_thread(telemetry.close)
 
     app = FastAPI(title="VoiceResolve Business API", version="1.0.0", lifespan=lifespan)
+
+    if telemetry:
+        app.add_middleware(BusinessTelemetry, telemetry=telemetry)
 
     @app.exception_handler(BusinessError)
     async def business_error(_request: Request, error: BusinessError):
@@ -59,10 +69,18 @@ def create_app(database: Database, *, policy_embedder=None, webhook_keys=None, c
     Limit = Annotated[int, Query(ge=1, le=100)]
     Offset = Annotated[int, Query(ge=0, le=100000)]
 
+    @app.get("/livez")
+    def live():
+        return {"status": "alive"}
+
     @app.get("/healthz")
-    def health():
-        database.check()
-        return {"status": "ok"}
+    @app.get("/readyz")
+    def health(request: Request):
+        try:
+            database.check()
+        except (psycopg.Error, ValueError, RuntimeError):
+            return JSONResponse({"status": "unavailable"}, status_code=503)
+        return {"status": "ok" if request.url.path == "/healthz" else "ready"}
 
     @app.get("/v1/tenants/{tenant_id}/me")
     def me(repo: Repo):
@@ -71,6 +89,49 @@ def create_app(database: Database, *, policy_embedder=None, webhook_keys=None, c
     @app.get("/v1/tenants/{tenant_id}/settings")
     def settings(repo: Repo):
         return asdict(repo.settings())
+
+    @app.put("/v1/tenants/{tenant_id}/admin/settings")
+    def update_tenant_settings(request: TenantSettingsRequest, repo: Repo):
+        return asdict(repo.update_settings(**request.model_dump()))
+
+    @app.get("/v1/tenants/{tenant_id}/admin/calls")
+    def admin_calls(repo: Repo, limit: Limit = 50, offset: Offset = 0):
+        from .admin import call_overview
+        return call_overview(repo, limit=limit, offset=offset)
+
+    @app.get("/v1/tenants/{tenant_id}/admin/recordings")
+    def admin_recordings(repo: Repo, limit: Limit = 50, offset: Offset = 0):
+        from ..telephony.recordings import list_admin_recordings
+        return list_admin_recordings(repo, limit=limit, offset=offset)
+
+    @app.post("/v1/tenants/{tenant_id}/admin/investigations")
+    def investigate(request: InvestigationRequest, repo: Repo,
+                    auth: Annotated[HTTPAuthorizationCredentials, Depends(bearer)]):
+        from .investigations import investigation_events
+        repo.settings()
+        return StreamingResponse(investigation_events(service, repo.actor, auth.credentials, request.query,
+                                                       policy_embedder), media_type="application/x-ndjson",
+                                 headers={"Cache-Control": "private, no-store"})
+
+    @app.get("/v1/tenants/{tenant_id}/admin/spending")
+    def admin_spending(repo: Repo):
+        from .spending import spending_report
+        return spending_report(repo)
+
+    @app.put("/v1/tenants/{tenant_id}/admin/byok")
+    def update_byok(request: ByokRequest, repo: Repo):
+        from .spending import save_byok
+        return save_byok(repo, request)
+
+    @app.post("/v1/tenants/{tenant_id}/admin/byok/validate")
+    def check_byok(repo: Repo):
+        from .spending import validate_byok
+        return validate_byok(repo)
+
+    @app.delete("/v1/tenants/{tenant_id}/admin/byok")
+    def remove_byok(repo: Repo):
+        from .spending import disable_byok
+        return disable_byok(repo)
 
     @app.get("/v1/tenants/{tenant_id}/customers")
     def customers(repo: Repo, limit: Limit = 50, offset: Offset = 0):

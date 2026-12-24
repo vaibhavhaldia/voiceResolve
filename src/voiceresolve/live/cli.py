@@ -16,6 +16,7 @@ def add_commands(commands) -> None:
     browser.add_argument("--port", type=int, default=8765)
     browser.add_argument("--system", default=SYSTEM_PROMPT)
     browser.add_argument("--web-root", type=Path, default=Path("web"))
+    browser.add_argument("--mobile", action="store_true", help="Enable authenticated native voice API")
     for name, help_text in (
         ("live-room", "Create a local two-participant room"),
         ("live-participants", "List participants in a scoped local room"),

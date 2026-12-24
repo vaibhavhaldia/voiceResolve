@@ -1,0 +1,49 @@
+rule_files: [alerts.yml]
+evaluation_interval: 15s
+tests:
+  - name: fresh probes stay healthy, missing heartbeat trips after one minute
+    interval: 15s
+    input_series:
+      - series: 'vr_heartbeat_seconds{service="business"}'
+        values: '0+15x4 60x9'
+      - series: 'vr_ready{service="business"}'
+        values: '1x14'
+    alert_rule_test:
+      - eval_time: 1m
+        alertname: VoiceResolveBusinessUnavailable
+        exp_alerts: []
+      - eval_time: 3m
+        alertname: VoiceResolveBusinessUnavailable
+        exp_alerts:
+          - exp_labels: {service: business, severity: critical}
+            exp_annotations: {summary: Business readiness failed or its last probe is missing.}
+  - name: collector outage requires sustained scrape failures
+    interval: 15s
+    input_series:
+      - series: 'up{job="voiceresolve",instance="collector:8889"}'
+        values: '1 0x6 1'
+    alert_rule_test:
+      - eval_time: 30s
+        alertname: VoiceResolveCollectorUnavailable
+        exp_alerts: []
+      - eval_time: 75s
+        alertname: VoiceResolveCollectorUnavailable
+        exp_alerts:
+          - exp_labels: {job: voiceresolve, instance: 'collector:8889', severity: warning}
+            exp_annotations: {summary: Prometheus cannot scrape the local OpenTelemetry collector.}
+      - eval_time: 2m
+        alertname: VoiceResolveCollectorUnavailable
+        exp_alerts: []
+  - name: repeated server errors only
+    interval: 15s
+    input_series:
+      - series: 'vr_http_requests_total{service="business",status="500"}'
+        values: '0+1x13'
+      - series: 'vr_http_requests_total{service="voice",status="401"}'
+        values: '0+10x13'
+    alert_rule_test:
+      - eval_time: 3m
+        alertname: VoiceResolveServerErrors
+        exp_alerts:
+          - exp_labels: {service: business, severity: warning}
+            exp_annotations: {summary: Repeated server errors in a local VoiceResolve service.}

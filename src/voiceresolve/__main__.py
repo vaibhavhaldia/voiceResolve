@@ -105,12 +105,16 @@ def business_result(provider):
 
 def run_command(args: argparse.Namespace, settings: Settings) -> None:
     def emit(event):
-        print(json.dumps(asdict(event)), file=sys.stderr)
+        if args.command == "live-web":
+            print(json.dumps({"service": "voice", "event": event.name, "elapsed_ms": event.elapsed_ms}), file=sys.stderr)
+        else:
+            print(json.dumps(asdict(event)), file=sys.stderr)
 
     if args.command == "live-web":
         from .live.rooms import LiveSettings
         from .live.web import serve
-        serve(settings, LiveSettings.from_env(), args.web_root, args.port, emit, args.system)
+        serve(settings, LiveSettings.from_env(), args.web_root, args.port, emit, args.system,
+              mobile=args.mobile)
         return
 
     if args.command.startswith("live-"):

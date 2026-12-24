@@ -135,9 +135,29 @@ def metadata(repo,call_id):
     ).fetchone()
     if row is None:
         raise BusinessError(404,"recording_not_found")
+    return _format_metadata(row)
+
+
+def _format_metadata(row):
     row["playable"]=row["state"]=="available" and row["within_retention"]
     row.update(sample_rate=RATE,channels=2,duration_seconds=(row["frames"] or 0)/RATE)
     return row
+
+
+def list_admin_recordings(repo, *, limit, offset):
+    repo.settings()
+    tenant = repo.actor.tenant_id
+    rows = repo._conn.execute(
+        f"""SELECT {_META}, (expires_at>clock_timestamp()) AS within_retention
+            FROM voice_business.telephony_recordings WHERE tenant_id=%s
+            ORDER BY consented_at DESC,call_id DESC LIMIT %s OFFSET %s""",
+        (tenant, limit, offset),
+    ).fetchall()
+    counts = repo._conn.execute(
+        """SELECT count(*) AS total, count(*) FILTER (WHERE state='available' AND expires_at>clock_timestamp()) AS playable
+           FROM voice_business.telephony_recordings WHERE tenant_id=%s""", (tenant,),
+    ).fetchone()
+    return {"items": [_format_metadata(row) for row in rows], **counts}
 
 
 def retrieve(repo,call_id):

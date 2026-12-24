@@ -1,0 +1,17 @@
+apiVersion: 1
+datasources:
+  - name: VoiceResolve metrics
+    type: prometheus
+    access: proxy
+    uid: vr-prometheus
+    url: http://prometheus:9090
+    isDefault: true
+    editable: false
+    jsonData:
+      timeInterval: 5s
+  - name: VoiceResolve traces
+    type: jaeger
+    access: proxy
+    uid: vr-jaeger
+    url: http://traces:16686
+    editable: false

@@ -208,3 +208,86 @@ Ollama model availability was verified in Step 05. Microphone permission and dev
 - Use `operation-policy --tenant TENANT --principal admin` to inspect UTC-day limits/reservations. Change caps with `--call-limit N` or `--message-limit N`; disable/enable the tenant's operation admission with `--disable` / `--enable`. Queued callbacks and notifications are suppressed when they reach dispatch while disabled.
 - Use `billable-plan`, `billable-approve --quote-id ID --fingerprint HASH` and `billable-check` to test the review flow. Each hypothetical external quote expires in five minutes and a local-only deployment denies actual external provider admission. No external budget or live carrier adapter is provisioned in this phase.
 - See the [Steps 49–51 acceptance commands](README.md#steps-4951-developer-acceptance) and run the telephony/notification failure integration suite before deploying a changed local profile.
+
+## Native mobile development (Steps 52–53)
+
+Follow [the mobile acceptance commands](README.md#steps-5253-developer-acceptance). Start the private local business database and LiveKit, enable `live-web --mobile`, and build the bare React Native client with Node 22.18+ and the Community CLI. Keep the Android ADB reverse mappings for 8765, 7880, 7881 and 8081 active. The existing LiveKit local configuration supplies the ICE/TCP media fallback; the ADB path needs device verification. The Android and iOS native project files are in `mobile/android` and `mobile/ios`.
+
+A 401 response indicates an invalid tenant-bound bearer; a 404 when looking up an existing call can indicate a different authenticated tenant/principal. A 503 during room provisioning can indicate the shared voice-session cap or an unavailable local backend. Verify the private database environment, local Ollama and LiveKit processes first. For a denied microphone permission, restore VoiceResolve's microphone setting in the device OS and retry. An ended call should disconnect its local publication and release its room; a failed release is reported in the app and the bounded worker lifecycle eventually expires an abandoned session.
+
+## Android call history and recovery (Steps 54–55)
+
+Apply schema v9 with `python -m voiceresolve.business migrate` and restart the local `live-web --mobile` gateway before using the [Steps 54–55 acceptance commands](README.md#steps-5455-developer-acceptance). The Android app checks the server-confirmed mode before joining a room. A gateway reporting an old session contract must be restarted with the current code.
+
+Business support calls use the authenticated specialist workflow. Use order `VR-4812` and refund `VR-REF-9001` for the synthetic commerce demo customer. The history list and call detail are owner-scoped even across a gateway restart. A lost transcript connection retries automatically; a missing room or expired reconnect window ends the call. Restore the local ADB port forwards before starting another call. Completed history saves on terminal cleanup; a process crash before that point can leave a call unsaved. No native background calling is enabled in this checkpoint.
+
+## Tenant administration dashboard (Steps 56–57)
+
+Apply the schema v10 permission migration, then restart both Python servers before starting the Next.js dashboard. Follow the [Steps 56–57 acceptance commands](README.md#steps-5657-developer-acceptance). The default dashboard port is 3000 on loopback. Run the business API on port 8000 and the voice gateway with `--mobile` on port 8765. Use the same local demo database environment for both servers. Sign in with the `commerce/admin` credential from the private demo credential file.
+
+A 403 at dashboard sign-in indicates that the supplied account lacks tenant administrator access. The Next.js session lasts up to eight hours and is cleared on server restart or sign-out. The live gateway can be unavailable independently of the business API; the overview reports that condition while SIP and recording information remains accessible. Confirm consent, retention and call status before testing recording playback. If there are no playable recordings, the acceptance guide includes a synthetic consented local SIP call. Toggle business settings only for the intended tenant and restore the original feature values after an acceptance check.
+
+## Phase 6 Steps 58–60
+
+Apply schema v11 before starting the dashboard backend. Run the [isolated Phase 6 scenarios](README.md#run-the-integrated-browser-and-native-gateway-scenarios) to exercise the browser and native gateway against local services.
+
+The business API accepts `VOICE_BYOK_VAULT_KEY` as a base64-encoded 32-byte key. Keep it separate from the database and outside source control. A saved credential can be replaced or removed by the tenant administrator. Preserve the vault key with the protected deployment configuration. If the vault key is lost or replaced, disable the saved setup and re-enter the provider credential using the new key. Vault validation performs a local decryption check. Approved hypothetical quotes remain subject to the existing local-only admission gate.
+
+## Phase 7 steps 61–62
+
+### Service ownership and recovery
+
+Start the [local stack](README.md#phase-7-steps-6162-acceptance) with Docker Engine and Compose. On a Mac, run `export VR_LOCAL_UID="$(id -u)"` before startup so Grafana can read the private password mount. Use a consistent UID across restarts. The init script generates separate PostgreSQL administrator, application, credential vault and Grafana secrets. It preserves existing files, rejects invalid keys and uses private file permissions. Back up the vault key separately from the database. Keep the same files across restarts. The default ports and overrides are in [compose.yaml](compose.yaml). Published TCP ports bind to 127.0.0.1. Keep these services on a trusted local machine.
+
+PostgreSQL starts first. The migration checks the schema and assigned runtime role, then the API checks RLS before accepting traffic. The dashboard waits for API readiness. A stopped migration ending in code zero is normal. Run `docker compose logs --tail=40 migrate business` if readiness fails. Resolve the underlying issue and rerun `docker compose up -d --build --wait`. Run `docker compose down` to stop the deployment while keeping its data.
+
+The demo seed is explicit and refuses to overwrite its access file. If the export step needs retrying, use the existing named volume. Copy a lost host copy to a fresh private filename using the documented cat command. Use separate demo credentials for the original native database and Compose. The Compose app password and PostgreSQL administrator password are held by distinct processes. The runtime container reads its two private file mounts, drops privileges and serves as UID 10001. The dashboard reads the business API over a shared loopback namespace. The API's strict loopback DSN checks remain active. Only the native gateway requires LiveKit and microphone services.
+
+### Native voice on Mac with the Compose database
+
+Start local Ollama with the configured model, install the web SDK using `npm ci --prefix web`, and keep the platform voices and local Whisper assets available. In a separate terminal:
+
+```bash
+livekit-server --dev --config config/livekit.local.yaml
+```
+
+Start the existing Android and web gateway from the project root:
+
+```bash
+bash scripts/compose_voice.sh
+```
+
+This helper selects the Compose runtime role on port 15432 and sends traces and metrics to the loopback collector on 4318. It uses the local development LiveKit profile. Check the gateway from a third terminal:
+
+```bash
+curl -fsS http://127.0.0.1:8765/healthz
+curl -fsS http://127.0.0.1:8765/readyz
+.venv/bin/python scripts/mobile_voice_smoke.py --credentials output/compose/access.json --mode business --wav datasets/voice-en/1.0.0/audio/order-reference.wav
+```
+
+Expect one completed turn with a verified shipped order. For Android, use the [device instructions](README.md#4-android-device-acceptance) with `output/compose/access.json` and the `commerce/customer-1` token. The native gateway checks local LiveKit room access plus the restricted database when mobile mode is active. Speech model loading and provider performance are exercised by the actual call.
+
+The container dashboard has no host gateway in its loopback namespace. For active Mac voice sessions alongside the same Compose data, start a host dashboard with `VOICE_ADMIN_BUSINESS_URL=http://127.0.0.1:18000 npm run dev --prefix dashboard` and sign in at http://127.0.0.1:3000 with the Compose admin token.
+
+### Monitoring an existing native deployment
+
+Use this alternative to keep the existing signed-in mobile demo and its existing database. Start just the monitoring services from the root, then restart each Python service in its usual terminal with the environment below. Use the local business database helper and the existing private BYOK vault setting for that deployment.
+
+```bash
+python3 scripts/compose_setup.py
+export VR_LOCAL_UID="$(id -u)"
+docker compose up -d --wait grafana
+source .venv/bin/activate
+python -m pip install -e '.[observability]'
+export VOICE_OTLP_ENDPOINT=http://127.0.0.1:4318
+```
+
+Run the native API, dashboard and voice commands in the [local service instructions](README.md#2-start-the-python-services). Poll `/readyz` at least every 30 seconds for each active Python service. Set `VR_BUSINESS_PORT=8000 VR_DASHBOARD_PORT=3000` when running the smoke test against the native processes.
+
+### Diagnostics
+
+- The API serves `/livez` for process liveness. Its `/readyz` and compatibility `/healthz` endpoints verify database access. The dashboard serves `/healthz` and probes business readiness via `/readyz`. Voice liveness is `/healthz`. Its readiness checks the LiveKit API, and the database when mobile mode is enabled. A 503 means a dependency failed. View service logs and check the dependency without disclosing credentials.
+- In Grafana open **VoiceResolve operations**. Use the service readiness and last-probe age panels first. Check Prometheus targets, then the collector health endpoint on 13133. A red or absent business readiness series, a sustained collector scrape outage and repeated 5xx responses have local Prometheus rules. The deployment evaluates alerts locally. It has no external paging integration.
+- HTTP trace IDs are available in `X-Trace-ID` and structured JSON logs. Search in Grafana Explore with the Jaeger data source or open `http://127.0.0.1:16686/trace/TRACE_ID`. Recent traces expire after 5,000 entries or a Jaeger restart. Metrics retain up to seven days or 512 MB. Wait for two scrapes before reading rates and check the measurement window before comparing percentiles.
+- For intermittent speech delay, compare STT, first token, first synthesized audio and completed-turn timings. First synthesized audio differs from audible playback on a phone. Each voice turn has its own trace. A cancelled turn and its replacement are distinct. A flat chart can reflect a missing voice worker or an idle device. Check `vr_voice_events_total` during a known call.
+- If the collector is down, HTTP and audio processing continue. Export retries are bounded, so signal loss is possible. Inspect `docker compose logs --tail=30 collector traces`, Prometheus targets and the SDK installation. In a native shell, unset `VOICE_OTLP_ENDPOINT` and restart to disable the optional exporter.

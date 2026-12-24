@@ -1,0 +1,21 @@
+groups:
+  - name: voiceresolve
+    rules:
+      - alert: VoiceResolveCollectorUnavailable
+        expr: up{job="voiceresolve"} == 0
+        for: 1m
+        labels: {severity: warning}
+        annotations:
+          summary: Prometheus cannot scrape the local OpenTelemetry collector.
+      - alert: VoiceResolveBusinessUnavailable
+        expr: absent(vr_heartbeat_seconds{service="business"}) or time() - vr_heartbeat_seconds{service="business"} > 45 or vr_ready{service="business"} == 0
+        for: 1m
+        labels: {severity: critical}
+        annotations:
+          summary: Business readiness failed or its last probe is missing.
+      - alert: VoiceResolveServerErrors
+        expr: sum by (service) (increase(vr_http_requests_total{status=~"5.."}[5m])) >= 3
+        for: 1m
+        labels: {severity: warning}
+        annotations:
+          summary: Repeated server errors in a local VoiceResolve service.

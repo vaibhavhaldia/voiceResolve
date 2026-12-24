@@ -154,6 +154,21 @@ class ScopedRepository:
             raise BusinessError(403, "forbidden")
         return self.policy
 
+    def update_settings(self, *, business_enabled: bool, orders_enabled: bool,
+                        refunds_enabled: bool) -> TenantPolicy:
+        self.settings()
+        if any(type(value) is not bool for value in (business_enabled, orders_enabled, refunds_enabled)):
+            raise BusinessError(422, "invalid_settings")
+        row = self._conn.execute(
+            """UPDATE voice_business.tenants SET business_enabled=%s,orders_enabled=%s,refunds_enabled=%s
+               WHERE tenant_id=%s RETURNING tenant_id,display_name,kind,business_enabled,orders_enabled,refunds_enabled""",
+            (business_enabled, orders_enabled, refunds_enabled, self.actor.tenant_id),
+        ).fetchone()
+        if row is None:
+            raise BusinessError(403, "forbidden")
+        self.policy = TenantPolicy(**row)
+        return self.policy
+
     def create_ticket(self, customer_id: str, subject: str, description: str, key: str) -> tuple[dict, bool]:
         self._allow("tickets")
         self._customer(customer_id)

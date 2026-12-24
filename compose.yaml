@@ -1,0 +1,143 @@
+name: voiceresolve
+x-logs: &logs
+  driver: local
+  options:
+    max-size: "8m"
+    max-file: "3"
+x-backend: &backend
+  logging: *logs
+  image: voiceresolve-business:local
+  build:
+    context: .
+    dockerfile: deploy/business.Dockerfile
+  network_mode: service:db
+  env_file: [deploy/defaults.env]
+  security_opt: [no-new-privileges:true]
+  init: true
+x-check: &check
+  interval: 10s
+  timeout: 7s
+  retries: 6
+  start_period: 10s
+
+services:
+  db:
+    logging: *logs
+    image: postgres:17-bookworm
+    environment:
+      POSTGRES_DB: voiceresolve
+      POSTGRES_PASSWORD_FILE: /run/secrets/postgres
+      POSTGRES_INITDB_ARGS: --auth-host=scram-sha-256 --auth-local=scram-sha-256
+    secrets: [postgres]
+    volumes: [database:/var/lib/postgresql/data]
+    # API and dashboard share this local TCP namespace to keep their loopback checks.
+    ports:
+      - "127.0.0.1:${VR_DATABASE_PORT:-15432}:5432"
+      - "127.0.0.1:${VR_BUSINESS_PORT:-18000}:8000"
+      - "127.0.0.1:${VR_DASHBOARD_PORT:-13000}:3000"
+    healthcheck:
+      <<: *check
+      test: ["CMD", "pg_isready", "-h", "127.0.0.1", "-U", "postgres", "-d", "voiceresolve"]
+    restart: unless-stopped
+  migrate:
+    <<: *backend
+    command: [migrate]
+    secrets: [postgres, runtime]
+    depends_on:
+      db: {condition: service_healthy}
+    volumes: [demo:/demo]
+  business:
+    <<: *backend
+    secrets: [runtime, vault]
+    depends_on:
+      migrate: {condition: service_completed_successfully}
+    healthcheck:
+      <<: *check
+      test: ["CMD", "python", "-c", "import urllib.request as u; u.urlopen('http://127.0.0.1:8000/readyz',timeout=6)"]
+    restart: unless-stopped
+  dashboard:
+    logging: *logs
+    build:
+      context: .
+      dockerfile: deploy/dashboard.Dockerfile
+    network_mode: service:db
+    environment:
+      VOICE_ADMIN_BUSINESS_URL: http://127.0.0.1:8000
+    depends_on:
+      business: {condition: service_healthy}
+    healthcheck:
+      <<: *check
+      test: ["CMD", "node", "-e", "fetch('http://127.0.0.1:3000/readyz').then(r=>process.exit(r.ok?0:1))"]
+    restart: unless-stopped
+  collector:
+    logging: *logs
+    image: otel/opentelemetry-collector:0.167.0
+    command: ["--config=/etc/otelcol/config.yaml"]
+    volumes:
+      - ./deploy/collector.yaml:/etc/otelcol/config.yaml:ro
+    ports:
+      - "127.0.0.1:${VR_OTLP_PORT:-4318}:4318"
+      - "127.0.0.1:${VR_COLLECTOR_HEALTH_PORT:-13133}:13133"
+    depends_on:
+      traces: {condition: service_started}
+    restart: unless-stopped
+  traces:
+    logging: *logs
+    image: jaegertracing/jaeger:2.16.0
+    command: ["--config=/etc/jaeger/vr.yaml"]
+    volumes:
+      - ./deploy/jaeger.yaml:/etc/jaeger/vr.yaml:ro
+    ports:
+      - "127.0.0.1:${VR_JAEGER_PORT:-16686}:16686"
+    restart: unless-stopped
+  prometheus:
+    logging: *logs
+    image: prom/prometheus:v3.17.0
+    command: ["--config.file=/etc/prometheus/prometheus.yml", "--storage.tsdb.path=/prometheus", "--storage.tsdb.retention.time=7d", "--storage.tsdb.retention.size=512MB"]
+    volumes:
+      - ./deploy/prometheus.yml:/etc/prometheus/prometheus.yml:ro
+      - ./deploy/alerts.yml:/etc/prometheus/alerts.yml:ro
+      - metrics:/prometheus
+    depends_on:
+      collector: {condition: service_started}
+    ports:
+      - "127.0.0.1:${VR_PROMETHEUS_PORT:-9090}:9090"
+    healthcheck:
+      <<: *check
+      test: ["CMD", "wget", "-q", "-O", "/dev/null", "http://127.0.0.1:9090/-/ready"]
+    restart: unless-stopped
+  grafana:
+    logging: *logs
+    image: grafana/grafana:13.4.1
+    user: "${VR_LOCAL_UID:-472}:0"
+    environment:
+      GF_SECURITY_ADMIN_PASSWORD__FILE: /run/secrets/grafana
+      GF_ANALYTICS_REPORTING_ENABLED: "false"
+      GF_ANALYTICS_CHECK_FOR_UPDATES: "false"
+      GF_ANALYTICS_CHECK_FOR_PLUGIN_UPDATES: "false"
+      GF_PLUGINS_PREINSTALL_DISABLED: "true"
+      GF_AUTH_ANONYMOUS_ENABLED: "false"
+    secrets: [grafana]
+    depends_on:
+      prometheus: {condition: service_healthy}
+    ports:
+      - "127.0.0.1:${VR_GRAFANA_PORT:-13001}:3000"
+    volumes:
+      - ./deploy/grafana/provisioning:/etc/grafana/provisioning:ro
+      - ./deploy/grafana/dashboards:/var/lib/vr-dashboards:ro
+      - panels:/var/lib/grafana
+    healthcheck:
+      <<: *check
+      test: ["CMD", "wget", "-q", "-O", "/dev/null", "http://127.0.0.1:3000/api/health"]
+    restart: unless-stopped
+
+secrets:
+  postgres: {file: ./output/compose/secrets/postgres}
+  runtime: {file: ./output/compose/secrets/runtime}
+  vault: {file: ./output/compose/secrets/vault}
+  grafana: {file: ./output/compose/secrets/grafana}
+volumes:
+  database:
+  demo:
+  metrics:
+  panels:

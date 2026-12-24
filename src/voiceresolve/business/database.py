@@ -11,7 +11,7 @@ from psycopg.rows import dict_row
 
 SCHEMA = "voice_business"
 APP_ROLE = "vr_business_app"
-SCHEMA_VERSION = 8
+SCHEMA_VERSION = 11
 TENANT_TABLES = ("tenants", "principals")
 CUSTOMER_TABLES = ("customers", "orders", "payments", "refunds", "tickets")
 POLICY_TABLES = ("policy_documents", "policy_chunks", "policy_embeddings")
@@ -21,7 +21,7 @@ TABLES = TENANT_TABLES + CUSTOMER_TABLES + POLICY_TABLES + ("workflow_checkpoint
                                                "jobs", "job_outbox", "job_events", "telephony_handoffs",
                                                "telephony_recordings", "telephony_recording_events", "operation_policies",
                                                "operation_reservations", "billable_quotes", "whatsapp_consents",
-                                               "whatsapp_notifications")
+                                               "whatsapp_notifications", "mobile_voice_history", "byok_settings")
 
 
 def local_dsn(value: str) -> str:
@@ -83,7 +83,7 @@ def migrate(admin_dsn: str) -> None:
         conn.execute("""CREATE TABLE IF NOT EXISTS voice_business.schema_version
                         (singleton boolean PRIMARY KEY CHECK (singleton), version integer NOT NULL)""")
         version = conn.execute("SELECT version FROM voice_business.schema_version").fetchone()
-        if version and version["version"] not in (1, 2, 3, 4, 5, 6, 7, SCHEMA_VERSION):
+        if version and version["version"] not in (1, 2, 3, 4, 5, 6, 7, 8, 9, 10, SCHEMA_VERSION):
             raise ValueError("Unsupported business database schema version")
         if conn.execute("SELECT 1 FROM pg_roles WHERE rolname=%s", (APP_ROLE,)).fetchone() is None:
             conn.execute(sql.SQL("CREATE ROLE {} LOGIN NOINHERIT NOSUPERUSER NOCREATEDB NOCREATEROLE "
@@ -97,6 +97,8 @@ def migrate(admin_dsn: str) -> None:
         conn.execute(files("voiceresolve.business").joinpath("jobs_schema.sql").read_text(encoding="utf-8"))
         conn.execute(files("voiceresolve.business").joinpath("call_services_schema.sql").read_text(encoding="utf-8"))
         conn.execute(files("voiceresolve.business").joinpath("messaging_schema.sql").read_text(encoding="utf-8"))
+        conn.execute(files("voiceresolve.business").joinpath("mobile_history_schema.sql").read_text(encoding="utf-8"))
+        conn.execute(files("voiceresolve.business").joinpath("byok_schema.sql").read_text(encoding="utf-8"))
         role = sql.Identifier(APP_ROLE)
         conn.execute(sql.SQL("REVOKE ALL ON ALL TABLES IN SCHEMA voice_business FROM PUBLIC, {}").format(role))
         conn.execute(sql.SQL("GRANT USAGE ON SCHEMA voice_business TO {}").format(role))
@@ -110,8 +112,10 @@ def migrate(admin_dsn: str) -> None:
             conn.execute(sql.SQL("ALTER TABLE {} FORCE ROW LEVEL SECURITY").format(name))
             conn.execute(sql.SQL("DROP POLICY IF EXISTS tenant_scope ON {}").format(name))
             condition = tenant_condition + (customer_condition if table in CUSTOMER_TABLES else "")
-            if table == "workflow_checkpoints":
+            if table in ("workflow_checkpoints", "mobile_voice_history"):
                 condition += " AND principal_id = current_setting('vr.principal_id', true)"
+            elif table == "byok_settings":
+                condition += " AND current_setting('vr.role', true) = 'tenant_admin'"
             elif table == "provider_usage_events":
                 condition += (" AND (principal_id = current_setting('vr.principal_id', true)"
                               " OR current_setting('vr.role', true) = 'tenant_admin')")
@@ -153,6 +157,12 @@ def migrate(admin_dsn: str) -> None:
             conn.execute(sql.SQL("CREATE POLICY tenant_scope ON {} USING ({}) WITH CHECK ({})").format(
                 name, sql.SQL(condition), sql.SQL(condition)))
             conn.execute(sql.SQL("GRANT SELECT ON {} TO {}").format(name, role))
+        conn.execute("DROP POLICY IF EXISTS tenant_admin_update ON voice_business.tenants")
+        conn.execute("""CREATE POLICY tenant_admin_update ON voice_business.tenants AS RESTRICTIVE
+                        FOR UPDATE TO vr_business_app USING (current_setting('vr.role', true)='tenant_admin')
+                        WITH CHECK (current_setting('vr.role', true)='tenant_admin')""")
+        conn.execute(sql.SQL("GRANT UPDATE (business_enabled,orders_enabled,refunds_enabled) "
+                             "ON voice_business.tenants TO {}").format(role))
         # Separate insert policy restricts application-created tickets to the authenticated actor.
         conn.execute("DROP POLICY IF EXISTS ticket_actor ON voice_business.tickets")
         conn.execute("""CREATE POLICY ticket_actor ON voice_business.tickets AS RESTRICTIVE
@@ -257,6 +267,8 @@ def migrate(admin_dsn: str) -> None:
         conn.execute(sql.SQL("GRANT UPDATE (recipient,enabled,granted_by,expires_at,updated_at)"
                              " ON voice_business.whatsapp_consents TO {}").format(role))
         conn.execute(sql.SQL("GRANT UPDATE (status,detail,delivered_at) ON voice_business.whatsapp_notifications TO {}").format(role))
+        conn.execute(sql.SQL("GRANT INSERT ON voice_business.mobile_voice_history TO {}").format(role))
+        conn.execute(sql.SQL("GRANT INSERT, UPDATE, DELETE ON voice_business.byok_settings TO {}").format(role))
         conn.execute("INSERT INTO voice_business.schema_version VALUES (true, %s) ON CONFLICT (singleton) DO UPDATE SET version=EXCLUDED.version",
                      (SCHEMA_VERSION,))
 

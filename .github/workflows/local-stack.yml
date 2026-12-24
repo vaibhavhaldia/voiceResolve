@@ -1,0 +1,38 @@
+name: Local deployment checks
+on:
+  pull_request:
+    paths: ['compose.yaml', '.dockerignore', 'deploy/**', 'scripts/compose*', 'scripts/phase7_smoke.py', 'dashboard/**', 'src/voiceresolve/**', 'pyproject.toml', '.github/workflows/local-stack.yml']
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  compose:
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - name: Prepare local test instance
+        run: |
+          python -m pip install 'httpx>=0.27,<1'
+          python scripts/compose_setup.py
+          echo "VR_LOCAL_UID=$(id -u)" >> "$GITHUB_ENV"
+      - name: Start services and verify dashboard, database and traces
+        run: |
+          docker compose config --quiet
+          docker compose up -d --build --wait --wait-timeout 240
+          docker compose run --rm --no-deps migrate seed
+          docker compose exec -T prometheus promtool check config /etc/prometheus/prometheus.yml
+          docker compose run --rm -T --no-deps --entrypoint /bin/promtool -v "$PWD/deploy:/checks:ro" prometheus test rules /checks/alert-tests.yml
+          python scripts/phase7_smoke.py --grafana
+          docker compose exec -T business python -c 'import os; assert os.getuid() == 10001'
+          docker compose run --rm --no-deps migrate migrate
+          curl --fail --silent http://127.0.0.1:13000/readyz
+      - name: Show service states
+        if: always()
+        run: docker compose ps -a
+      - name: Remove isolated CI deployment
+        if: always()
+        run: docker compose down --volumes

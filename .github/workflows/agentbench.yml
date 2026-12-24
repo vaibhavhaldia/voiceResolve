@@ -35,7 +35,7 @@ jobs:
         run: |
           sudo apt-get update
           sudo apt-get install -y libportaudio2 postgresql
-          python -m pip install '.[dev,live,dashboard,business]'
+          python -m pip install '.[dev,live,dashboard,business,observability]'
           npm ci --prefix web
       - name: Test and validate datasets
         run: |

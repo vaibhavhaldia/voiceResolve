@@ -1,0 +1,33 @@
+extensions:
+  jaeger_storage:
+    backends:
+      local:
+        memory:
+          max_traces: 5000
+  jaeger_query:
+    enable_tracing: false
+    storage:
+      traces: local
+    http:
+      endpoint: ${env:VR_JAEGER_HTTP:-0.0.0.0:16686}
+    grpc:
+      endpoint: ${env:VR_JAEGER_GRPC:-127.0.0.1:16685}
+receivers:
+  otlp:
+    protocols:
+      grpc:
+        endpoint: ${env:VR_JAEGER_INGEST:-0.0.0.0:4317}
+exporters:
+  jaeger_storage_exporter:
+    trace_storage: local
+service:
+  telemetry:
+    metrics:
+      level: none
+    traces:
+      processors: []
+  extensions: [jaeger_storage, jaeger_query]
+  pipelines:
+    traces:
+      receivers: [otlp]
+      exporters: [jaeger_storage_exporter]

@@ -1,0 +1,39 @@
+receivers:
+  otlp:
+    protocols:
+      http:
+        endpoint: ${env:VR_OTLP_BIND:-0.0.0.0:4318}
+processors:
+  memory_limiter:
+    check_interval: 1s
+    limit_mib: 192
+    spike_limit_mib: 32
+  batch:
+    timeout: 1s
+    send_batch_size: 256
+exporters:
+  prometheus:
+    endpoint: ${env:VR_SCRAPE_BIND:-0.0.0.0:8889}
+    metric_expiration: 1m
+  otlp_grpc:
+    endpoint: ${env:VR_TRACE_BACKEND:-traces:4317}
+    tls:
+      insecure: true
+    sending_queue:
+      queue_size: 128
+    retry_on_failure:
+      max_elapsed_time: 30s
+extensions:
+  health_check:
+    endpoint: ${env:VR_HEALTH_BIND:-0.0.0.0:13133}
+service:
+  extensions: [health_check]
+  pipelines:
+    metrics:
+      receivers: [otlp]
+      processors: [memory_limiter, batch]
+      exporters: [prometheus]
+    traces:
+      receivers: [otlp]
+      processors: [memory_limiter, batch]
+      exporters: [otlp_grpc]

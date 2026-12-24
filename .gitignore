@@ -21,3 +21,26 @@ output/business/
 output/telephony/
 
 output/jobs/
+
+mobile/node_modules/
+mobile/android/**/.gradle/
+mobile/android/**/.kotlin/
+mobile/android/**/.cxx/
+mobile/android/local.properties
+mobile/android/**/*.iml
+mobile/android/**/.idea/
+mobile/ios/Pods/
+mobile/ios/**/xcuserdata/
+mobile/ios/DerivedData/
+mobile/ios/.xcode.env.local
+mobile/ios/*.xcworkspace/
+mobile/.bundle/
+mobile/vendor/bundle/
+
+dashboard/node_modules/
+dashboard/.next/
+dashboard/next-env.d.ts
+dashboard/*.tsbuildinfo
+dashboard/test-results/
+
+output/compose/

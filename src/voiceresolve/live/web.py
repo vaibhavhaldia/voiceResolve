@@ -2,7 +2,7 @@
 
 import asyncio
 from collections import deque
-from dataclasses import asdict, dataclass, field
+from dataclasses import asdict, dataclass, field, replace
 import hmac
 from pathlib import Path
 import secrets
@@ -31,10 +31,14 @@ class BrowserSession:
     task: asyncio.Task | None = None
     ended_at: float | None = None
     stop_requested: bool = False
+    principal_id: str | None = None
+    journal: object | None = field(default=None, repr=False)
 
     def append(self, event: dict) -> None:
         self.sequence += 1
         self.events.append({"sequence": self.sequence, **event})
+        if self.journal is not None:
+            self.journal.observe(event)
 
 
 class BrowserSessions:
@@ -57,24 +61,32 @@ class BrowserSessions:
         for session in ended[:-32]:
             self.sessions.pop(session.scope.session_id, None)
 
-    async def start(self) -> BrowserSession:
+    async def start(self, *, tenant_id: str = "local-development",
+                    principal_id: str | None = None, journal=None, llm=None) -> BrowserSession:
         self._prune()
         if sum(s.ended_at is None for s in self.sessions.values()) >= self.settings.max_concurrent_sessions:
             raise web.HTTPServiceUnavailable(text="Maximum concurrent voice sessions reached")
-        scope = RoomScope("local-development", uuid4().hex)
-        session = BrowserSession(scope)
+        scope = RoomScope(tenant_id, uuid4().hex)
+        session = BrowserSession(scope, principal_id=principal_id, journal=journal)
         self.sessions[scope.session_id] = session
 
         def event(event: Event) -> None:
             session.append(asdict(event))
-            self.emit(event)
+            self.emit(replace(event, transcript=None) if principal_id is not None else event)
 
         def ready() -> None:
             session.state = "active"
             session.ready.set()
 
         def reply(result: VoiceReply) -> None:
-            session.append({"name": "reply.completed", "turn": asdict(result.turn), "text": result.text})
+            entry = {"name": "reply.completed", "turn": asdict(result.turn), "text": result.text}
+            evidence = getattr(llm, "last_result", None)
+            if evidence and evidence.get("request_id") == result.turn.turn_id:
+                record = evidence.get("record") or {}
+                entry["business"] = {"status": evidence["status"], "intent": evidence.get("intent"),
+                                     "reference": record.get(f"{evidence.get('intent')}_id"),
+                                     "record_status": record.get("status")}
+            session.append(entry)
 
         async def execute():
             try:
@@ -84,7 +96,7 @@ class BrowserSessions:
                 from ..providers.ollama import OllamaLLM
                 from ..providers.platform import PlatformTTS
                 worker = VoiceWorker(self.settings, scope, WhisperSTT(self.settings),
-                                     OllamaLLM(self.settings), PlatformTTS(self.settings),
+                                     llm if llm is not None else OllamaLLM(self.settings), PlatformTTS(self.settings),
                                      event, self.system)
                 await self.worker_runner(self.live, scope, worker, ready, continuous=True, on_reply=reply)
                 session.state = "ended"
@@ -110,6 +122,13 @@ class BrowserSessions:
                         await self.room_deleter(self.live, scope)
                 except Exception:
                     pass
+                if journal is not None:
+                    try:
+                        await asyncio.to_thread(journal.save, scope.session_id, session.state,
+                                                session.reason, session.sequence)
+                    except Exception:
+                        # The media room has already been released. Report storage failure to the owner.
+                        journal.saved = False
                 session.ended_at = monotonic()
 
         session.task = asyncio.create_task(execute())
@@ -139,7 +158,8 @@ class BrowserSessions:
     def authorize(self, request: web.Request) -> BrowserSession:
         session = self.sessions.get(request.match_info["session"])
         expected = f"Bearer {session.capability}" if session is not None else ""
-        if session is None or not hmac.compare_digest(request.headers.get("Authorization", ""), expected):
+        if (session is None or session.principal_id is not None
+                or not hmac.compare_digest(request.headers.get("Authorization", ""), expected)):
             raise web.HTTPNotFound()
         return session
 
@@ -148,9 +168,12 @@ class BrowserSessions:
 
 
 def create_app(settings: Settings, live: LiveSettings, static_root: Path, emit, *,
-               system=SYSTEM_PROMPT, sessions: BrowserSessions | None = None) -> web.Application:
+               system=SYSTEM_PROMPT, sessions: BrowserSessions | None = None,
+               mobile_service=None) -> web.Application:
     settings.validate_local_policy()
-    manager = sessions or BrowserSessions(settings, live, emit, system=system)
+    from ..observability import configured, PROBES
+    telemetry = configured("voice")
+    manager = sessions or BrowserSessions(settings, live, telemetry.voice if telemetry else emit, system=system)
     sdk = static_root / "node_modules/livekit-client/dist/livekit-client.umd.js"
     assets = {"index.html": static_root / "index.html", "app.js": static_root / "app.js",
               "styles.css": static_root / "styles.css", "state.js": static_root / "state.js",
@@ -171,7 +194,27 @@ def create_app(settings: Settings, live: LiveSettings, static_root: Path, emit, 
         response.headers["Referrer-Policy"] = "no-referrer"
         return response
 
-    app = web.Application(middlewares=[local_only], client_max_size=4096)
+    @web.middleware
+    async def observe(request, handler):
+        template = request.match_info.route.resource
+        path = template.canonical if template else "unmatched"
+        if path in PROBES:
+            response = await handler(request)
+            telemetry.probe(path, response.status)
+            return response
+        with telemetry.request(request.method, lambda: path) as result:
+            try:
+                response = await handler(request)
+                result["status"] = response.status
+                response.headers["X-Trace-ID"] = result["trace_id"]
+                return response
+            except web.HTTPException as error:
+                result["status"] = error.status
+                error.headers["X-Trace-ID"] = result["trace_id"]
+                raise
+
+    middlewares = [local_only, observe] if telemetry else [local_only]
+    app = web.Application(middlewares=middlewares, client_max_size=4096)
 
     async def index(_request):
         return web.FileResponse(assets["index.html"])
@@ -217,21 +260,53 @@ def create_app(settings: Settings, live: LiveSettings, static_root: Path, emit, 
         return web.json_response({"state": session.state})
 
     async def cleanup(_app):
-        await manager.close()
+        try:
+            await manager.close()
+        finally:
+            if telemetry:
+                await asyncio.to_thread(telemetry.close)
 
+    async def health(_request):
+        return web.json_response({"status": "ok"})
+
+    async def ready(_request):
+        from livekit import api
+        try:
+            async with asyncio.timeout(4):
+                if mobile_service is not None:
+                    await asyncio.to_thread(mobile_service.database.check)
+                async with api.LiveKitAPI(live.url, live.api_key, live.api_secret, failover=False) as client:
+                    await client.room.list_rooms(api.ListRoomsRequest())
+        except Exception:
+            return web.json_response({"status": "unavailable"}, status=503)
+        return web.json_response({"status": "ready"})
+
+    app.router.add_get("/healthz", health)
+    app.router.add_get("/readyz", ready)
     app.router.add_get("/", index)
     app.router.add_get("/assets/{asset}", static)
     app.router.add_post("/api/session", start)
     app.router.add_get("/api/session/{session}", status)
     app.router.add_delete("/api/session/{session}", stop)
+    if mobile_service is not None:
+        from .mobile import register_routes
+        register_routes(app, manager, live, mobile_service)
     app.on_cleanup.append(cleanup)
     return app
 
 
-def serve(settings: Settings, live: LiveSettings, static_root: Path, port: int, emit, system: str) -> None:
+def serve(settings: Settings, live: LiveSettings, static_root: Path, port: int, emit, system: str,
+          *, mobile: bool = False) -> None:
     if not 1 <= port <= 65535:
         raise ValueError("Browser port must be between 1 and 65535")
     if not (static_root / "node_modules/livekit-client/dist/livekit-client.umd.js").is_file():
         raise RuntimeError("Install browser dependencies with npm ci --prefix web")
-    web.run_app(create_app(settings, live, static_root, emit, system=system),
+    mobile_service = None
+    if mobile:
+        from ..business.database import Database
+        from ..business.service import BusinessService
+        database = Database.from_env()
+        database.check()
+        mobile_service = BusinessService(database)
+    web.run_app(create_app(settings, live, static_root, emit, system=system, mobile_service=mobile_service),
                 host="127.0.0.1", port=port, access_log=None)

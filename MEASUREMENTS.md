@@ -430,3 +430,59 @@ The original commerce smoke was consumed by another active worker before the new
 | Real loopback SIP provider failure | terminal failed/timed-out call; repeat recovered same call ID |
 
 External spend remained zero. All notification transport and billable estimates were synthetic; no carrier billing, actual WhatsApp receipts or live external media delivery was measured.
+
+## Phase 6 Steps 52–53 observed results
+
+| Check | Result |
+|---|---|
+| Python regression suite | 301 passed |
+| Browser-state tests | 3 passed |
+| Mobile API/controller/media-adapter tests | 10 passed |
+| Mobile strict TypeScript check | Passed |
+| Bare React Native Android and iOS Metro bundles | Passed |
+| Native CLI autolinking | LiveKit, WebRTC, navigation screens and safe area detected on both platforms |
+| Android ARM64 debug APK | Built successfully (50 MiB), native WebRTC library and microphone permission present |
+| Local issued-token LiveKit probe | Authenticated room joined, 7.06 s synthesized reply received, room deleted |
+| Physical Android/iOS microphone and speaker | Pending connected device/emulator |
+| iOS native build | Pending full Xcode installation |
+
+The speech smoke used the existing synthetic English refund-status WAV, local Whisper, Ollama and platform synthesis, and a room token obtained through the actual authenticated mobile API. A Python LiveKit participant published the same continuous named microphone track as the mobile SDK and subscribed to the worker's audio. The 7.06 seconds measures returned audio duration. Mobile acoustic quality and Android ICE/TCP routing remain unmeasured.
+
+## Phase 6 Steps 54–55 Android observed results
+
+| Check | Result |
+|---|---|
+| Full Python regression suite | 302 passed (isolated run) |
+| Browser-state tests | 3 passed |
+| Android mobile API, controller and media-adapter tests | 19 passed |
+| Android TypeScript check, Metro bundle and ARM64 debug build | Passed |
+| Demo schema v9 migration and restricted role/RLS check | Passed |
+| Authenticated business voice sample | VR-4812 shipped, verified answer, 4.24 s reply audio, saved history |
+| Real persistent-microphone interruption sample | One interrupted turn, one completed replacement, 8.48 s replacement reply audio, saved history |
+| Native track-scoped interruption and same-session reconnect behavior | Controller and adapter tests passed |
+| History after gateway restart | Both business and interrupted call records listed and reopened |
+
+The business sample used the synthetic English order-reference recording and the existing authenticated specialist workflow. Both speech probes used genuine local LiveKit rooms and Whisper/platform synthesis. The interruption probe used the local Ollama conversation provider and submitted the second synthetic utterance while the first reply was playing. The worker emitted barge-in, playback interruption and obsolete-track unpublication events. The returned audio durations measure synthesized speech length. Native device acoustic interruption and recovery remain acceptance checks on a connected foreground Android app.
+
+## Phase 6 Steps 56–57 observed results
+
+| Check | Result |
+|---|---|
+| Full Python regression suite | 305 passed |
+| Browser-state tests | 3 passed |
+| Mobile tests and TypeScript | 19 passed; typecheck passed |
+| Next.js server/auth tests | 4 passed |
+| Next.js typecheck and production build | Passed |
+| Actual Chromium admin sign-in and isolation | Passed against isolated local PostgreSQL |
+| Actual live mobile room and dashboard refresh | Active room displayed, then transitioned to recently ended |
+| Consented SIP recording playback | Synthetic stereo WAV decoded through admin proxy |
+| Business settings update | Persisted over reload and restored in isolated database |
+| Demo schema migration | v10, restricted role and RLS verified |
+
+The browser test used a real loopback LiveKit room with a temporarily provisioned authenticated mobile worker and a synthetic 1.5-second stereo recording persisted through the authorized recording store. The dashboard automatically refreshed after that room was stopped. The browser verified the opaque HttpOnly session cookie, denied a customer login, verified a second tenant's isolation, and decoded private recording audio. The demo database had eight recent SIP calls and two recording entries, with zero currently playable recordings. No production or external service credentials were used in the test fixture.
+
+## Phase 7 steps 61–62
+
+An isolated PostgreSQL fixture, Python service and standalone Next.js server returned healthy readiness checks. HTTP 401 from the unauthenticated identity route appeared under its route template in Prometheus, and the exact response trace was retrievable from Jaeger via the collector. Grafana loaded eight provisioned panels. Both datasource health checks returned HTTP 200 with Jaeger 2.16.0 and the local Prometheus. Jaeger 2.23.0 served its v3 API but returned 404 to the bundled Grafana plugin's service query, so the stack uses the compatible v2.16.0 release. The native acceptance used loopback ports and isolated storage. A one-minute stale signal limit cleans up old collector series. Actual voice stage histograms were also observed during browser and mobile gateway test calls. No container throughput or production concurrency claim was measured.
+
+A final isolated acceptance run completed in 103.11 seconds with real browser, admin and native gateway flows. At the end of the call sequence, the largest cumulative collector counts per timing stage were five STT completions, five first-audio events and three completed turns. Several of the simulated calls exercised interruption. The earlier browser scenarios encountered a model timeout and a missing audio turn on individual attempts. Treat this as integration evidence rather than a reliability estimate. The final regression run passed 317 tests in 63.43 seconds, with the environment-dependent acceptance scenario selected separately.

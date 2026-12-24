@@ -1900,3 +1900,457 @@ npm test --prefix web
 ```
 
 Phase 5 interview preparation: [42 interview questions](output/pdf/VoiceResolve_Phase_5_Interview_Questions.pdf).
+
+## Steps 52–53 developer acceptance
+
+Phase 6 uses the bare React Native 0.81.5 client in `mobile/`, with native Android and iOS source projects and React Native Community CLI tooling. Sign-in verifies an existing opaque tenant access token using the restricted business database. React Navigation exposes the authenticated home and call screens. The opt-in mobile API runs in the existing loopback LiveKit gateway. Each call receives a fresh tenant-scoped room and a microphone-only participant JWT that expires after 120 seconds. The native SDK uses the same continuous `utterance-stream` microphone contract and subscribes to the worker's audio. Credentials remain in app memory for the signed-in session.
+
+### 1. Install and run automated checks
+
+Use Node 22.18 or newer for the mobile tests. Run the checks from the repository root.
+
+```sh
+nvm use 22
+source .venv/bin/activate
+export PYTHONPATH=src
+npm ci --prefix web
+npm ci --prefix mobile
+python -m pytest -q
+npm test --prefix web
+npm test --prefix mobile
+npm run typecheck --prefix mobile
+```
+
+Expect 301 Python, 3 browser and 10 mobile tests. Verify Metro can bundle the Android project.
+
+```sh
+npm run bundle:android --prefix mobile -- \
+  --bundle-output /tmp/vr-mobile-android.bundle \
+  --assets-dest /tmp/vr-mobile-android-assets
+```
+
+The bare ARM64 debug APK compiled successfully on this Mac. The generated APK is at `mobile/android/app/build/outputs/apk/debug/app-debug.apk`. For a repeatable local native build on Apple Silicon, use `cd mobile/android && ./gradlew :app:assembleDebug -PreactNativeArchitectures=arm64-v8a` with the local Android SDK configured.
+
+The bare app uses the native LiveKit WebRTC libraries. Use Android Studio's Device Manager to create and boot an emulator, or attach a device with debugging enabled. [LiveKit React Native setup](https://docs.livekit.io/transport/sdk-platforms/react-native/), [React Native environment setup](https://reactnative.dev/docs/set-up-your-environment).
+
+### 2. Start the shared services
+
+Keep LiveKit running in Terminal 1.
+
+```sh
+livekit-server --dev --config config/livekit.local.yaml
+```
+
+Terminal 2, from the repository root. Ensure the local Ollama server is running with the configured model; use your existing working Whisper device configuration.
+
+```sh
+source .venv/bin/activate
+export PYTHONPATH=src
+bash scripts/business_db.sh start
+eval "$(bash scripts/business_db.sh env)"
+python -m voiceresolve.business migrate
+if [ ! -f output/business/demo-access.json ]; then
+  python -m voiceresolve.business seed-demo
+fi
+export LIVEKIT_URL=ws://127.0.0.1:7880 LIVEKIT_API_KEY=devkey LIVEKIT_API_SECRET=secret
+python -m voiceresolve live-web --mobile --port 8765
+```
+
+The existing browser endpoint remains accessible on this gateway. The mobile API is enabled only when `--mobile` is supplied. Its versioned routes require the business tenant bearer on each request. The gateway still listens exclusively on 127.0.0.1.
+
+While both services are running, the following optional headless acceptance probe exercises the issued-token call and saves the returned speech for listening on the Mac. It uses the same microphone track name as the app and releases the room after receiving a reply.
+
+```sh
+source .venv/bin/activate
+export PYTHONPATH=src
+python scripts/mobile_voice_smoke.py --output /tmp/vr-mobile-reply.wav
+afplay /tmp/vr-mobile-reply.wav
+```
+
+Expect the authenticated tenant/principal, a generated session ID, positive `reply_audio_seconds` and `state` equal to `ended`.
+
+### 3. Forward ports and launch the Android app
+
+In Terminal 3, use the repository root with one emulator or device connected.
+
+```sh
+nvm use 22
+adb devices -l
+adb reverse tcp:8765 tcp:8765
+adb reverse tcp:7880 tcp:7880
+adb reverse tcp:7881 tcp:7881
+adb reverse tcp:8081 tcp:8081
+npm start --prefix mobile
+```
+
+In a separate terminal from the repository root, build and install the app for the connected device.
+
+```sh
+nvm use 22
+export ANDROID_HOME="$HOME/Library/Android/sdk"
+npm run android --prefix mobile -- --active-arch-only --no-packager
+```
+
+ADB reverse preserves the local-only profile on Android. Port 8765 is the authenticated API, 7880 is LiveKit signaling, 7881 is LiveKit ICE/TCP media fallback and 8081 is Metro. UDP is unavailable through ADB reverse. Leave the forwards in place throughout the call. On the iOS simulator, localhost is shared with the Mac. The iOS Metro bundle and native project configuration were checked. To build and launch the native iOS app, install full Xcode and the Ruby/CocoaPods prerequisites, then install native dependencies and run the iOS app.
+
+```sh
+cd mobile
+bundle install
+cd ios
+bundle exec pod install
+cd ..
+npm run ios
+```
+
+For an already installed Android build, keep Metro running with `npm start --prefix mobile` and open VoiceResolve on the device.
+
+### 4. Sign in and test a call
+
+In Terminal 4, retrieve the existing demo principal's token into the Mac clipboard and verify its API audience from the repository root.
+
+```sh
+source .venv/bin/activate
+VR_COMMERCE_TOKEN=$(python -c 'import json; print(next(c["token"] for c in json.load(open("output/business/demo-access.json"))["credentials"] if c["tenant_id"]=="commerce" and c["principal_id"]=="customer-1"))')
+printf '%s' "$VR_COMMERCE_TOKEN" | pbcopy
+curl -fsS -H "Authorization: Bearer $VR_COMMERCE_TOKEN" http://127.0.0.1:8765/v1/tenants/commerce/me
+curl -s -o /dev/null -w '%{http_code}\n' -H "Authorization: Bearer $VR_COMMERCE_TOKEN" http://127.0.0.1:8765/v1/tenants/fintech/me
+```
+
+Expect `commerce`, `customer-1`, `customer` and `CUST-001` from the first request, then HTTP 401 from the second.
+
+1. Open VoiceResolve, enter tenant `commerce`, paste the token and sign in. Verify the home screen displays the authenticated principal and role.
+2. Tap **General voice call**, grant microphone permission and wait for **Listening**. Say “I want to check my refund status” and listen to the local agent's reply.
+3. Tap **Mute microphone** and check the muted indication. Unmute, speak again and verify the worker responds. Use headphones for microphone/speaker checks.
+4. Tap **End call** and return to the home screen. Verify the call ends and a subsequent call creates a fresh session. Sign out to return to the sign-in screen.
+5. Deny microphone permission in device settings or after reinstalling the test app. Verify the call shows a permission error. Restore permission and retry. Verify an incorrect tenant/token combination cannot sign in.
+
+The general voice call uses the existing local prompt and conversation engine. The [Steps 54–55 developer acceptance](#steps-5455-developer-acceptance) adds business support, transcripts and history. The server smoke joined the actual issued-token LiveKit room, published a synthetic persistent microphone stream, received 7.06 seconds of real synthesized reply audio and deleted the room after disconnect. Device microphone, playback and Android ICE/TCP routing must be checked on a connected development device/emulator.
+
+## Steps 54–55 developer acceptance (Android)
+
+The Android home screen offers **Business support call**, **General voice call**, and **Call history**. The business mode uses the existing authenticated specialist workflow for verified order, payment, refund and policy responses. The general mode uses the conversational local voice provider. Both modes show tentative/final user transcripts and completed agent replies. Completed calls save tenant/principal-scoped text and a resolution summary in PostgreSQL schema v9. Summaries distinguish verified business answers, generic answers, interrupted or incomplete turns, and follow-up needed.
+
+### 1. Regression checks
+
+```sh
+nvm use 22
+source .venv/bin/activate
+export PYTHONPATH=src
+python -m pytest -q
+npm test --prefix web
+npm test --prefix mobile
+npm run typecheck --prefix mobile
+```
+
+Expect 302 Python, 3 browser and 19 mobile tests. The Android bundle and ARM64 debug APK can be built using these commands from the repository root.
+
+```sh
+npm run bundle:android --prefix mobile -- \
+  --bundle-output /tmp/vr54-android.bundle \
+  --assets-dest /tmp/vr54-android-assets
+cd mobile/android
+./gradlew :app:assembleDebug -PreactNativeArchitectures=arm64-v8a
+cd ../..
+```
+
+### 2. Migrate and restart the local gateway
+
+Keep the current local LiveKit server and Ollama running. Stop the previous `live-web` process in its terminal (Ctrl+C), then run the following from the repository root in that terminal. The new mobile client checks the gateway's selected call mode before joining.
+
+```sh
+source .venv/bin/activate
+export PYTHONPATH=src
+bash scripts/business_db.sh start
+eval "$(bash scripts/business_db.sh env)"
+python -m voiceresolve.business migrate
+python -m voiceresolve.business check
+export LIVEKIT_URL=ws://127.0.0.1:7880 LIVEKIT_API_KEY=devkey LIVEKIT_API_SECRET=secret
+python -m voiceresolve live-web --mobile --port 8765
+```
+
+Expect schema version 9 and enforced row-level security. Completed mobile history is stored in the owner-scoped `mobile_voice_history` table. The active transcript snapshot is available only to the authenticated session owner, and archived calls remain accessible across gateway restarts.
+
+### 3. Headless voice and interruption acceptance
+
+Open a separate terminal from the repository root while LiveKit and the updated gateway are running.
+
+```sh
+source .venv/bin/activate
+export PYTHONPATH=src
+python scripts/mobile_voice_smoke.py --mode business \
+  --wav datasets/voice-en/1.0.0/audio/order-reference.wav \
+  --output /tmp/vr54-order-reply.wav
+afplay /tmp/vr54-order-reply.wav
+```
+
+Expect `history_saved: true`, `outcome: verified_answer`, `reference: VR-4812`, and `record_status: shipped`. The probe checks that the saved call appears in the authenticated history list.
+
+```sh
+python scripts/mobile_voice_smoke.py \
+  --interrupt datasets/voice-en/1.0.0/audio/change-address.wav \
+  --output /tmp/vr55-interrupt-reply.wav
+afplay /tmp/vr55-interrupt-reply.wav
+```
+
+Expect one interrupted turn, a completed replacement response, an ended session and a saved call. The second synthetic utterance enters the same persistent microphone stream during the first reply.
+
+### 4. Android device acceptance
+
+Keep Metro running in a separate terminal (`nvm use 22` and `npm start --prefix mobile`). With the phone connected and unlocked, run from the repository root.
+
+```sh
+nvm use 22
+adb devices -l
+adb reverse tcp:8081 tcp:8081
+adb reverse tcp:8765 tcp:8765
+adb reverse tcp:7880 tcp:7880
+adb reverse tcp:7881 tcp:7881
+npm run android --prefix mobile -- --active-arch-only --no-packager
+```
+
+Sign in as `commerce/customer-1`. For a physical Android phone, focus and clear the Access token field, then send the existing demo token directly to that field using ADB.
+
+```sh
+.venv/bin/python -c 'import json; print(next(c["token"] for c in json.load(open("output/business/demo-access.json"))["credentials"] if c["tenant_id"]=="commerce" and c["principal_id"]=="customer-1"))' | adb shell 'IFS= read -r token; input text "$token"'
+```
+
+1. Tap **Business support call**. Ask “What is the status of my order VR-4812?” Verify the user transcript, the spoken and displayed shipped status, and the **Verified VR-4812 · shipped** evidence label. Ask for refund `VR-REF-9001` and expect `pending`.
+2. End the call. The summary should report the verified response and completed turns. Return home, open **Call history**, select the call and verify its saved transcript and summary. Sign out and back in to confirm owner-scoped history remains available.
+3. In **General voice call**, interrupt the agent mid-reply. Verify the old response is marked interrupted and the replacement response remains visible and audible. Try muting and unmuting while connected.
+4. While the microphone is muted, simulate a short API connection outage from a separate terminal: `adb reverse --remove tcp:8765`. Restore it after a few seconds with `adb reverse tcp:8765 tcp:8765`. The transcript status should show retrying and recover on the same call. A separate LiveKit signaling/media interruption with a short USB disconnect can exercise the SDK reconnect path. Reattach and restore all four `adb reverse` mappings promptly. The same room resumes if available and the prior mute choice is restored. If the room disconnects or the 20-second recovery window expires, the app ends the call and allows a fresh one.
+5. During a muted call, send the app to the background using Android Home, then reopen it. Verify that the foreground-only call ended, the microphone and audio session closed, and the call history remains available. Test an explicit disconnect and denied microphone permission as well.
+
+The server stores completed text transcripts and deterministic summaries, with interrupted tentative text omitted. Resolution labels describe the actual response outcome and identify unfinished requests for follow-up. Business mode uses authenticated read/confirmation workflows with existing financial-action denial rules.
+
+## Steps 56–57 developer acceptance
+
+The `dashboard/` Next.js App Router project provides tenant administrator sign-in, a live overview, current Android voice and local outbound SIP call status, consented SIP recording playback, and business/local-operation configuration. The browser uses an opaque HttpOnly session cookie with an eight-hour lifetime. The Next.js server keeps the administrator bearer in memory, rechecks the identity for each protected request, and uses the existing loopback Python APIs. The dashboard presents local capabilities and the existing local policy gates.
+
+### 1. Regression checks and build
+
+Run these from the repository root.
+
+```sh
+nvm use 22
+source .venv/bin/activate
+export PYTHONPATH=src
+npm ci --prefix dashboard
+python -m pytest -q
+npm test --prefix web
+npm test --prefix mobile
+npm test --prefix dashboard
+npm run typecheck --prefix dashboard
+npm run build --prefix dashboard
+```
+
+Expect 305 Python, 3 browser-state, 19 mobile and 4 dashboard tests. The Next.js production build should complete.
+
+### 2. Start the Python services
+
+Apply the additive schema v10 migration for tenant-admin feature updates. Start the database and check the restricted role.
+
+```sh
+source .venv/bin/activate
+export PYTHONPATH=src
+bash scripts/business_db.sh start
+eval "$(bash scripts/business_db.sh env)"
+python -m voiceresolve.business migrate
+python -m voiceresolve.business check
+```
+
+Keep LiveKit running in Terminal 1.
+
+```sh
+livekit-server --dev --config config/livekit.local.yaml
+```
+
+In Terminal 2, restart the voice gateway to enable the new administrator live-session endpoint.
+
+```sh
+source .venv/bin/activate
+export PYTHONPATH=src
+eval "$(bash scripts/business_db.sh env)"
+export LIVEKIT_URL=ws://127.0.0.1:7880 LIVEKIT_API_KEY=devkey LIVEKIT_API_SECRET=secret
+python -m voiceresolve live-web --mobile --port 8765
+```
+
+In Terminal 3, start or restart the business API.
+
+```sh
+source .venv/bin/activate
+export PYTHONPATH=src
+eval "$(bash scripts/business_db.sh env)"
+python -m voiceresolve.business serve --port 8000
+```
+
+### 3. Launch and authenticate the dashboard
+
+In Terminal 4, run the local Next.js server from the repository root.
+
+```sh
+nvm use 22
+npm run dev --prefix dashboard
+```
+
+Open [http://127.0.0.1:3000](http://127.0.0.1:3000). The production-build alternative is `npm run start --prefix dashboard` after the build. The default server-side backend origins are `http://127.0.0.1:8000` and `http://127.0.0.1:8765`. If these services use alternate ports, set `VOICE_ADMIN_BUSINESS_URL` and `VOICE_ADMIN_VOICE_URL` in the Next.js server's environment. Both accept explicit loopback HTTP origins.
+
+Copy the demo `commerce/admin` token to the Mac clipboard from the repository root.
+
+```sh
+.venv/bin/python -c 'import json; print(next(c["token"] for c in json.load(open("output/business/demo-access.json"))["credentials"] if c["tenant_id"]=="commerce" and c["principal_id"]=="admin"))' | pbcopy
+```
+
+Enter tenant `commerce`, paste the administrator token and sign in. The customer and support-agent demo tokens should be rejected on this administrator dashboard. A valid token supplied for a different tenant should also be rejected.
+
+### 4. Verify the dashboard views
+
+1. Open **Live calls** and start a business or general call from Android using the existing mobile client. The new tenant-owned room should appear within the dashboard's five-second refresh cycle. End the call to observe its transition to recently ended status. Live mobile call metadata comes from the running voice gateway; completed SIP calls are shown from PostgreSQL.
+2. Open **Recordings** to view consent, duration, retention and availability. Play an available consented recording. Playback revalidates the recording's tenant ownership, state and retention at the existing Python audio endpoint. Expired or revoked recordings show unavailable playback.
+3. Open **Configuration**. Toggle order lookup off, save the business settings, then refresh and verify the setting is persisted. Restore the original setting after the check. The local operation switch and call/message quotas use the existing tenant operation-policy API.
+4. Sign out and sign in as `fintech/admin` with the matching fintech token. Verify that commerce call IDs and recording entries are absent. Sign out again and verify that the dashboard requires sign-in.
+
+If the demo contains only unavailable recordings, create one consented synthetic local SIP recording from a separate project terminal.
+
+```sh
+source .venv/bin/activate
+export PYTHONPATH=src
+eval "$(bash scripts/business_db.sh env)"
+python -m voiceresolve.telephony outbound \
+  datasets/voice-en/1.0.0/audio/human-support.wav /tmp/vr-dashboard-reply.wav \
+  --tenant commerce --principal agent --dial 7001 \
+  --request-id "dashboard-recording-$(date +%s)" \
+  --approve --providers local --recording-consent --retention-days 1
+```
+
+Refresh the Recordings page and play the resulting entry. This command uses the explicitly consented synthetic local call and the existing local recording store.
+
+### 5. Browser automation
+
+With the dashboard and Python services running, install the matching headless browser and test sign-in, tenant isolation, calls, recordings and configuration.
+
+```sh
+cd dashboard
+npx playwright install chromium --only-shell
+cd ..
+npm run test:browser --prefix dashboard
+```
+
+The optional `VOICE_ADMIN_SMOKE_WRITE=1` mode exercises a configuration save, reload and restoration of the original order-lookup flag against the selected demo database. The implementation verification ran the production build against an isolated PostgreSQL fixture with a real LiveKit session and a playable synthetic consented SIP recording, including the write-mode check.
+
+## Steps 58–60 developer acceptance
+
+The dashboard streams local investigation progress and verified evidence through the Vercel AI SDK UI protocol. It uses the existing Python specialist workflow for scoped order, refund, payment, customer, ticket, and policy reads. The **Usage & spending** view shows local activity, recorded external spend, and the enforced zero external budget. Administrator opt-in reveals request-only configuration and exact quote review.
+
+### Run the regression suites
+
+From the repository root, activate the existing Python environment and select Node.js 22. The voice acceptance run uses the CPU/INT8 settings required by this checkout.
+
+```sh
+nvm use 22
+source .venv/bin/activate
+python -m pip install -e '.[business,live,dev]'
+npm ci --prefix web
+npm ci --prefix mobile
+npm ci --prefix dashboard
+python -m pytest -q
+npm test --prefix web
+npm test --prefix mobile
+npm run typecheck --prefix mobile
+npm test --prefix dashboard
+npm run typecheck --prefix dashboard
+npm run build --prefix dashboard
+```
+
+### Run the integrated browser and native-gateway scenarios
+
+Keep Ollama running with `qwen2.5:3b` available. Install the local LiveKit server and PostgreSQL server tools. The voice tests use the repository WAV fixtures, local Whisper and platform TTS. The harness starts isolated test instances and uses an ephemeral vault key and demo credentials.
+
+```sh
+npm exec --prefix dashboard -- playwright install chromium
+VOICE_STT_DEVICE=cpu VOICE_STT_COMPUTE_TYPE=int8 VR_PHASE6_E2E=1 python -m pytest -q -s tests/test_phase6_e2e.py
+```
+
+Expect browser voice connection, interruption, microphone permission, mute and disconnect to pass. The native-gateway probes verify the issued-token WebRTC business call, order `VR-4812` shipped, interruption, and saved owner-scoped history. The dashboard browser checks scoped investigation evidence, live calls, recording playback, configuration, encrypted credential handling and request-only quote approval. Run the [Android device acceptance](#4-android-device-acceptance) for microphone, playback and reconnection on a physical device.
+
+### Verify the dashboard with your local demo
+
+Apply schema 11 before starting the updated backend. Keep a dedicated vault key for this local database. If you already have one, keep using it. The example creates a private file only when absent.
+
+```sh
+source .venv/bin/activate
+bash scripts/business_db.sh start
+eval "$(bash scripts/business_db.sh env)"
+python -m voiceresolve.business migrate
+python -m voiceresolve.business check
+
+if [ ! -f output/business/byok-vault.key ]; then
+  (umask 077 && set -C && python -c 'import base64,secrets; print(base64.urlsafe_b64encode(secrets.token_bytes(32)).decode())' > output/business/byok-vault.key)
+fi
+export VOICE_BYOK_VAULT_KEY="$(cat output/business/byok-vault.key)"
+python -m voiceresolve.business serve --port 8000
+```
+
+In another terminal, run `nvm use 22` and `npm run dev --prefix dashboard`. Sign in as `commerce/admin` using the [existing demo credential](#3-launch-and-authenticate-the-dashboard). Keep the [local voice gateway](#2-start-the-python-services) running if you want live calls displayed.
+
+1. Open **Investigation**, enter `Check order VR-4812`, and select **Investigate**. Expect the tenant access check, two authenticated order reads, and the verified shipped status.
+2. Open **Usage & spending**. Expect a zero external budget and disabled paid dispatch. Expand **Review request-only settings** to see its warnings and configuration. Save a test credential with a monthly cap of `5` and a session cap of `1`. The saved credential is masked. **Validate local vault** checks its encrypted storage without contacting the provider.
+3. Prepare a hypothetical PSTN quote for `+15550101234`, `30` seconds, and `0.05` USD. Review the scope, expiry, and estimate, then approve. Expect the approval to be recorded and external spend to remain `$0.00`. Select **Disable request-only setup** to remove the saved credential.
+
+Caps in request-only settings are proposed amounts. The server enforces a zero external budget, and the quote flow cannot place calls or send messages.
+
+## Phase 7 steps 61–62 acceptance
+
+[Phase 6 interview questions (42 prompts)](output/pdf/VoiceResolve_Phase_6_Interview_Questions.pdf)
+
+Run the following from the project root. Docker Desktop or another running Docker Engine with Compose v2.24+ is required for the container check. The stack uses a separate PostgreSQL volume. The local Mac audio engine and LiveKit remain host processes so the existing Apple voices, WebRTC routing and Android USB setup continue to work.
+
+### Start the local services
+
+```bash
+source .venv/bin/activate
+python -m pip install -e '.[business,live,dev,observability]'
+python scripts/compose_setup.py
+export VR_LOCAL_UID="$(id -u)"
+docker compose config --quiet
+docker compose up -d --build --wait --wait-timeout 240
+docker compose ps -a
+python scripts/phase7_smoke.py --grafana
+```
+
+The migration job should exit with code 0. The smoke test checks the business API, dashboard, collector, Prometheus, Grafana and Jaeger. It sends one unauthenticated identity request and expects a 401. It checks for that route in Prometheus and prints the matching Jaeger trace URL. Allow up to one minute after startup for the first scrape.
+
+| Local endpoint | What to check |
+|---|---|
+| [Dashboard](http://127.0.0.1:13000) | Sign in to the Compose tenant database |
+| [Business readiness](http://127.0.0.1:18000/readyz) | Restricted PostgreSQL role and enforced row-level security |
+| [Dashboard readiness](http://127.0.0.1:13000/readyz) | Backend responds with ready status |
+| [Grafana operations](http://127.0.0.1:13001/d/vr-operations) | Service readiness, request volume, errors, latency, voice stages and interruptions |
+| [Prometheus targets](http://127.0.0.1:9090/targets) | Collector exporter is up |
+| [Jaeger](http://127.0.0.1:16686) | Search by service or paste a trace ID from the JSON logs |
+
+Use the Grafana username `admin`. On macOS, run `pbcopy < output/compose/secrets/grafana` and paste the password at sign-in. Run `docker compose logs --tail=25 business` to find the `trace_id` matching the acceptance request.
+
+### First-time demo access
+
+Run this once on the new Compose database. It creates a private demo credential file in the dedicated volume and copies it to the ignored local directory. Keep that file for subsequent logins.
+
+```bash
+docker compose run --rm --no-deps migrate seed
+(umask 077 && set -C && docker compose run --rm -T --no-deps --entrypoint cat migrate /demo/access.json > output/compose/access.json)
+python -c 'import json; print(next(c["token"] for c in json.load(open("output/compose/access.json"))["credentials"] if c["tenant_id"]=="commerce" and c["principal_id"]=="admin"))' | pbcopy
+```
+
+Sign in to the Compose dashboard as `commerce`, paste the admin token, then ask **Investigation** to check order `VR-4812`. The expected status is `shipped`. Existing Mac demo credentials belong to the original database. See the [deployment runbook](RUNBOOK.md#phase-7-steps-6162) for the Android connection, recovery and native monitoring instructions.
+
+### Automated checks and shutdown
+
+```bash
+python -m pytest -q tests/test_operations.py
+npm test --prefix dashboard
+npm run typecheck --prefix dashboard
+npm run build --prefix dashboard
+docker compose exec -T prometheus promtool check config /etc/prometheus/prometheus.yml
+docker compose down
+```
+
+Keep the data volumes and the files in `output/compose/secrets` together for the next startup. Docker's local log driver retains bounded JSON logs. Jaeger stores recent traces in memory.
