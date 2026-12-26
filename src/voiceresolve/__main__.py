@@ -8,6 +8,7 @@ from pathlib import Path
 import sys
 from time import perf_counter
 
+from .privacy import sanitized
 from . import __version__
 from .config import Settings
 from .prompts import SYSTEM_PROMPT
@@ -108,7 +109,7 @@ def run_command(args: argparse.Namespace, settings: Settings) -> None:
         if args.command == "live-web":
             print(json.dumps({"service": "voice", "event": event.name, "elapsed_ms": event.elapsed_ms}), file=sys.stderr)
         else:
-            print(json.dumps(asdict(event)), file=sys.stderr)
+            print(json.dumps(sanitized(asdict(event))), file=sys.stderr)
 
     if args.command == "live-web":
         from .live.rooms import LiveSettings

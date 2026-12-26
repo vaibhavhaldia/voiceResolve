@@ -4,6 +4,7 @@ from datetime import datetime, timezone
 
 from psycopg.types.json import Jsonb
 
+from ..privacy import redact, sanitized
 from ..business.database import set_scope
 
 
@@ -12,7 +13,7 @@ MODES = {"conversation", "business"}
 
 
 def _text(value):
-    return value[:4096] if isinstance(value, str) else ""
+    return redact(value)[:4096] if isinstance(value, str) else ""
 
 
 def _scope(conn, actor):
@@ -118,6 +119,10 @@ class MobileCallJournal:
 
 def _serialize(row):
     result = dict(row)
+    # Also protect history captured before structured text masking was introduced.
+    for field in ("turns", "summary"):
+        if field in result:
+            result[field] = sanitized(result[field])
     for key in ("started_at", "ended_at"):
         result[key] = result[key].isoformat()
     return {**result, "activity": "ended", "history_saved": True}

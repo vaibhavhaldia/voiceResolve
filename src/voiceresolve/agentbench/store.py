@@ -5,6 +5,7 @@ import json
 from pathlib import Path
 import sqlite3
 
+from ..privacy import sanitized
 
 DEFAULT_STORE = Path("output/agentbench/results.sqlite3")
 
@@ -53,8 +54,8 @@ class ResultStore:
     def start(self, manifest: dict) -> None:
         with self.connect() as db:
             db.execute("INSERT INTO experiments VALUES (?, ?, ?, 'running', ?)",
-                       (manifest["experiment_id"], manifest["name"], manifest["created_at"],
-                        json.dumps(manifest, ensure_ascii=False)))
+                       (manifest["experiment_id"], sanitized(manifest["name"]), manifest["created_at"],
+                        json.dumps(sanitized(manifest), ensure_ascii=False)))
 
     def save_run(self, experiment_id: str, run: dict) -> None:
         with self.connect() as db:
@@ -63,7 +64,7 @@ class ResultStore:
                 raise ValueError("Runs can only be added to an active experiment")
             db.execute("INSERT INTO runs VALUES (?, ?, ?, ?, ?, ?)",
                        (experiment_id, run["variant"], run["dataset_id"], run["version"],
-                        run["status"], json.dumps(run, ensure_ascii=False, allow_nan=False)))
+                        run["status"], json.dumps(sanitized(run), ensure_ascii=False, allow_nan=False)))
 
     def finish(self, experiment_id: str, *, interrupted: bool = False) -> None:
         with self.connect() as db:
@@ -92,5 +93,6 @@ class ResultStore:
                 raise ValueError(f"Unknown experiment: {experiment_id}")
             runs = db.execute("SELECT artifact FROM runs WHERE experiment_id=? ORDER BY rowid",
                               (row["id"],)).fetchall()
-        return {**json.loads(row["manifest"]), "status": row["status"],
-                "runs": [json.loads(run["artifact"]) for run in runs]}
+        # Protect exports of older unmasked ledgers as well as new writes.
+        return sanitized({**json.loads(row["manifest"]), "status": row["status"],
+                          "runs": [json.loads(run["artifact"]) for run in runs]})

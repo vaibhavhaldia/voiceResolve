@@ -7,6 +7,7 @@ import json
 
 from psycopg.types.json import Jsonb
 
+from ..privacy import sanitized
 from .service import BusinessError
 
 
@@ -51,6 +52,6 @@ class WorkflowStore:
                 """INSERT INTO voice_business.workflow_checkpoints
                    (tenant_id,principal_id,request_id,sequence,state) VALUES (%s,%s,%s,%s,%s)""",
                 (repo.actor.tenant_id, repo.actor.principal_id, state["request_id"],
-                 state["checkpoint_sequence"], Jsonb(state)),
+                 state["checkpoint_sequence"], Jsonb(sanitized(state))),
             )
         return state

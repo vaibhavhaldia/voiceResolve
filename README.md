@@ -2354,3 +2354,94 @@ docker compose down
 ```
 
 Keep the data volumes and the files in `output/compose/secrets` together for the next startup. Docker's local log driver retains bounded JSON logs. Jaeger stores recent traces in memory.
+
+## Phase 7 steps 63–64 acceptance
+
+### Quick checks
+
+From the repository root, use the existing local development environment with the business, dev, live and observability extras.
+
+```bash
+source .venv/bin/activate
+export PYTHONPATH=src
+python scripts/voice_load.py --sessions 5
+python -m pytest -q tests/test_phase7_calls.py tests/test_phase7_safety.py
+```
+
+The controlled exercise should show five simultaneous rooms, five completed calls, one rejection at the limit, one refusal during drain, zero active rooms after draining and a rejected overfull buffer. This fast run uses the gateway's actual reservation logic and PCM buffer with controlled worker and room callbacks. The isolated database tests require the PostgreSQL server utilities on PATH.
+
+### Five real WebRTC calls
+
+Install the local LiveKit server and use the same local Whisper cache and installed Mac TTS voice as the gateway. This test provisions its own demo credentials, restricted PostgreSQL database, gateway and LiveKit instance on temporary loopback ports. It needs no running Docker stack, Node, connected phone or external provider.
+
+```bash
+source .venv/bin/activate
+VOICE_STT_DEVICE=cpu VOICE_STT_COMPUTE_TYPE=int8 VR_PHASE7_LOAD=1 \
+  python -m pytest -q -s tests/test_phase7_load.py
+```
+
+The admission limit for the isolated test is five. Six simultaneous authenticated starts must produce five distinct rooms and one HTTP 503 with Retry-After. The test publishes microphone audio to all five rooms in parallel, receives reply audio, checks durable owner history and verifies the administrator cannot read those transcripts. On macOS it opens another session and sends SIGUSR1 to the temporary gateway. Readiness must return 503, liveness 200, and the existing owner must be able to end the active call. The test tears down its own processes. See [measured results](MEASUREMENTS.md#phase-7-steps-6364) for the actual timings.
+
+### Regression checks
+
+```bash
+python -m pytest -q
+npm test --prefix dashboard
+npm test --prefix mobile
+npm test --prefix web
+npm run typecheck --prefix dashboard
+npm run typecheck --prefix mobile
+```
+
+The default run skips the two hardware-dependent suites. Run the five-call check above and the [browser and gateway acceptance](#run-the-integrated-browser-and-native-gateway-scenarios) separately. See the [operator guide](RUNBOOK.md#phase-7-steps-6364) for drain, pressure and privacy checks.
+
+## Phase 7 Steps 65–66 acceptance
+
+From the project root, run the offline checks first. These cover the measured JSON, matched pairs,
+quota previews, PostgreSQL baselines and the existing single and specialist workflows.
+
+```bash
+source .venv/bin/activate
+export PYTHONPATH=src
+python -m pytest -q tests/test_phase7_benchmark.py tests/test_business_phase4.py
+python -m voiceresolve.agentbench quota
+python -m json.tool docs/phase7-benchmarks.json > /dev/null
+```
+
+For a fresh run, use the seeded demo database, the existing access file and the indexed commerce
+and fintech policies. Start Ollama locally with the configured chat and embedding models installed.
+The voice suite uses Mac system speech and the cached CPU INT8 Whisper Small and Tiny weights.
+To populate missing caches once, run the following command with internet access. It only fetches model files.
+
+```bash
+python -c 'from faster_whisper.utils import download_model; [download_model(name) for name in ("small", "tiny")]'
+```
+
+```bash
+bash scripts/business_db.sh start
+eval "$(bash scripts/business_db.sh env)"
+python -m voiceresolve.business check
+ollama list
+for suite in workflow retrieval voice agents; do
+  python -m voiceresolve.agentbench.benchmark "$suite" --dry-run
+done
+```
+
+Preview checks each suite against the current balance independently. The whole set requires 20 daily
+model cases on these labels. Workflow uses zero, retrieval four, voice eight and agents eight.
+The daily counter resets at UTC midnight. A preview never reserves cases. Use a fresh output
+directory to retain earlier runs.
+
+```bash
+bench_dir="output/bench/$(date -u +%Y%m%dT%H%M%SZ)"
+python -m voiceresolve.agentbench.benchmark workflow --strict --output "$bench_dir/workflow.json"
+python -m voiceresolve.agentbench.benchmark retrieval --strict --output "$bench_dir/retrieval.json"
+python -m voiceresolve.agentbench.benchmark voice --output "$bench_dir/voice.json"
+python -m voiceresolve.agentbench.benchmark agents --strict --output "$bench_dir/agents.json"
+```
+
+Check each arm's passed count, errors and complete pairs. Expect 5 workflow, 2 retrieval,
+2 CPU, 1 generation, 1 context and 20 agent pairs. Exit 1 indicates a runtime error or denied
+admission. Quality misses are recorded and `--strict` makes them exit 2. The measured voice
+trial missed both exact-reference checks. Read the [scorecard](MEASUREMENTS.md#phase-7-steps-6566)
+and [local measurements](docs/phase7-benchmarks.json) before drawing conclusions.

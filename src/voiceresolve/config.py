@@ -50,6 +50,7 @@ class Settings:
     monthly_external_budget_usd: Decimal = Decimal("0")
     max_call_seconds: int = 180
     max_concurrent_sessions: int = 2
+    live_drain_seconds: int = 15
     max_context_turns: int = 6
     max_tool_rounds: int = 3
     business_context_bytes: int = 4096
@@ -115,6 +116,8 @@ class Settings:
             raise ValueError("TTS chunk queue size must be between 1 and 10")
         if not 0 <= self.live_filler_delay_ms <= 60000:
             raise ValueError("Filler delay must be between 0 and 60000 ms")
+        if not 0 <= self.live_drain_seconds <= 180:
+            raise ValueError("Drain grace must be between 0 and 180 seconds")
         if not 1 <= self.live_max_utterances <= 100:
             raise ValueError("Live utterance limit must be between 1 and 100")
         if min(self.live_idle_timeout_seconds, self.live_speech_timeout_seconds,

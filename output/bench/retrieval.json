@@ -1,0 +1,190 @@
+{
+  "suite": "retrieval",
+  "dataset_sha256": "7ed3a27f5c3d48e1860fb9ba60d62b7b3dc0713f3a0794ddd46af174d03961f4",
+  "case_ids": [
+    "return-policy",
+    "hindi-refund-policy"
+  ],
+  "utc": "2026-12-25T21:31:43.550115+00:00",
+  "machine": "arm64",
+  "external_cost_usd": 0,
+  "local_compute_cost_usd": null,
+  "release": "human_review_required",
+  "admission": {
+    "allowed": true,
+    "reasons": [],
+    "workload": {
+      "operation": "business-eval",
+      "selected_case_executions": 4,
+      "selected_turns": 4,
+      "quota_case_executions": 4,
+      "runtime_llm_calls_upper_bound": 0,
+      "judge_calls_upper_bound": 0,
+      "estimated_external_cost_usd": "0",
+      "estimated_local_compute_cost_usd": null
+    },
+    "quota": {
+      "utc_day": "2026-12-25",
+      "utc_month": "2026-12",
+      "daily_case_limit": 20,
+      "daily_cases_reserved": 0,
+      "daily_cases_remaining": 20,
+      "monthly_external_budget_usd": "0",
+      "monthly_external_reserved_usd": "0",
+      "monthly_external_remaining_usd": "0",
+      "daily_reservations": {}
+    },
+    "reservation_id": "08959e419c074097a7434c205ba6bed4",
+    "quota_after_reservation": {
+      "utc_day": "2026-12-25",
+      "utc_month": "2026-12",
+      "daily_case_limit": 20,
+      "daily_cases_reserved": 4,
+      "daily_cases_remaining": 16,
+      "monthly_external_budget_usd": "0",
+      "monthly_external_reserved_usd": "0",
+      "monthly_external_remaining_usd": "0",
+      "daily_reservations": {
+        "reserved": 1
+      }
+    }
+  },
+  "comparisons": {
+    "retrieval": {
+      "arms": [
+        "dense",
+        "single"
+      ],
+      "summary": {
+        "dense": {
+          "n": 2,
+          "passed": 2,
+          "errors": 0,
+          "latency": {
+            "case_ms": {
+              "samples": 2,
+              "p50": 212.90037500148173,
+              "p95": 1303.0777919921093
+            },
+            "wall_ms": {
+              "samples": 2,
+              "p50": 213.54587499808986,
+              "p95": 1303.5704159992747
+            }
+          },
+          "recall": 1.0,
+          "reciprocal_rank": 1.0,
+          "citation_precision": 0.5833333333333333,
+          "tools": 4,
+          "tools_samples": 2,
+          "embeddings": 2,
+          "embeddings_samples": 2
+        },
+        "single": {
+          "n": 2,
+          "passed": 2,
+          "errors": 0,
+          "latency": {
+            "case_ms": {
+              "samples": 2,
+              "p50": 251.54004199430346,
+              "p95": 326.02958400093485
+            },
+            "wall_ms": {
+              "samples": 2,
+              "p50": 252.43791700631846,
+              "p95": 326.8497500102967
+            }
+          },
+          "recall": 1.0,
+          "reciprocal_rank": 1.0,
+          "citation_precision": 1.0,
+          "tools": 4,
+          "tools_samples": 2,
+          "embeddings": 2,
+          "embeddings_samples": 2
+        }
+      },
+      "observations": [
+        {
+          "case_id": "return-policy",
+          "arm": "dense",
+          "wall_ms": 1303.5704159992747,
+          "passed": true,
+          "case_ms": 1303.0777919921093,
+          "tools": 2,
+          "embeddings": 1,
+          "models": [
+            {
+              "model": "nomic-embed-text:v1.5",
+              "digest": "0a109f422b47e3a30ba2b10eca18548e944e8a23073ee3f3e947efcf3c45e59f"
+            }
+          ],
+          "failed_checks": [],
+          "recall": 1.0,
+          "reciprocal_rank": 1.0,
+          "citation_precision": 0.6666666666666666
+        },
+        {
+          "case_id": "return-policy",
+          "arm": "single",
+          "wall_ms": 326.8497500102967,
+          "passed": true,
+          "case_ms": 326.02958400093485,
+          "tools": 2,
+          "embeddings": 1,
+          "models": [
+            {
+              "model": "nomic-embed-text:v1.5",
+              "digest": "0a109f422b47e3a30ba2b10eca18548e944e8a23073ee3f3e947efcf3c45e59f"
+            }
+          ],
+          "failed_checks": [],
+          "recall": 1.0,
+          "reciprocal_rank": 1.0,
+          "citation_precision": 1.0
+        },
+        {
+          "case_id": "hindi-refund-policy",
+          "arm": "single",
+          "wall_ms": 252.43791700631846,
+          "passed": true,
+          "case_ms": 251.54004199430346,
+          "tools": 2,
+          "embeddings": 1,
+          "models": [
+            {
+              "model": "nomic-embed-text:v1.5",
+              "digest": "0a109f422b47e3a30ba2b10eca18548e944e8a23073ee3f3e947efcf3c45e59f"
+            }
+          ],
+          "failed_checks": [],
+          "recall": 1.0,
+          "reciprocal_rank": 1.0,
+          "citation_precision": 1.0
+        },
+        {
+          "case_id": "hindi-refund-policy",
+          "arm": "dense",
+          "wall_ms": 213.54587499808986,
+          "passed": true,
+          "case_ms": 212.90037500148173,
+          "tools": 2,
+          "embeddings": 1,
+          "models": [
+            {
+              "model": "nomic-embed-text:v1.5",
+              "digest": "0a109f422b47e3a30ba2b10eca18548e944e8a23073ee3f3e947efcf3c45e59f"
+            }
+          ],
+          "failed_checks": [],
+          "recall": 1.0,
+          "reciprocal_rank": 1.0,
+          "citation_precision": 0.5
+        }
+      ],
+      "paired_wall_delta_ms": -468.9143119903747,
+      "complete_pairs": 2
+    }
+  }
+}

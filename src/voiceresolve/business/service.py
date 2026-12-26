@@ -9,6 +9,7 @@ from uuid import uuid4
 
 from psycopg import sql
 
+from ..privacy import injection, redact
 from .database import Database, set_scope
 from .provision import digest_token, valid_id, valid_tenant
 
@@ -175,7 +176,9 @@ class ScopedRepository:
         if (not IDEMPOTENCY_KEY.fullmatch(key) or not 1 <= len(subject.strip()) <= 120
                 or not 1 <= len(description.strip()) <= 2000):
             raise BusinessError(400, "invalid_ticket")
-        subject, description = subject.strip(), description.strip()
+        if injection(subject) or injection(description):
+            raise BusinessError(400, "unsafe_instructions")
+        subject, description = redact(subject.strip()), redact(description.strip())
         ticket_id = f"TKT-{uuid4().hex}"
         values = (self.actor.tenant_id, ticket_id, customer_id, self.actor.principal_id, key, subject, description)
         returning = "ticket_id,customer_id,subject,description,status,created_at"
@@ -204,7 +207,7 @@ class ScopedRepository:
             (self.actor.tenant_id, self.actor.principal_id, key),
         ).fetchone()
         if row is not None and (row["customer_id"], row["subject"], row["description"]) != (
-            customer_id, subject.strip(), description.strip()
+            customer_id, redact(subject.strip()), redact(description.strip())
         ):
             raise BusinessError(409, "idempotency_conflict")
         return row

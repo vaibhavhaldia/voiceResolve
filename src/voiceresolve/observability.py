@@ -84,6 +84,10 @@ class Telemetry:
         self.dropped = meter.create_counter("vr_log_dropped")
         self.ready = meter.create_gauge("vr_ready")
         self.heartbeat = meter.create_gauge("vr_heartbeat_seconds")
+        self.admissions = meter.create_counter("vr_voice_admission")
+        self.calls = meter.create_gauge("vr_voice_active")
+        self.capacity = meter.create_gauge("vr_voice_capacity")
+        self.draining = meter.create_gauge("vr_voice_draining")
         self.thread.start()
 
     def _write(self):
@@ -142,6 +146,18 @@ class Telemetry:
         self.heartbeat.set(time(), labels)
         if path == "/readyz":
             self.ready.set(int(status == 200), labels)
+
+    def admission(self, outcome, active, limit, draining):
+        labels = {"service": self.service}
+        self.calls.set(active, labels)
+        self.capacity.set(limit, labels)
+        self.draining.set(int(draining), labels)
+        if outcome in {"capacity", "draining", "admitted", "released", "drained", "drain_started"}:
+            self.admissions.add(1, {**labels, "outcome": outcome})
+            span = self.tracer.start_span("voice.admission")
+            span.set_attribute("outcome", outcome)
+            self._log("voice.admission", span, outcome=outcome, active=active, limit=limit)
+            span.end()
 
     def voice(self, event: Event):
         """Only fixed event names and finite timings cross the telemetry boundary."""

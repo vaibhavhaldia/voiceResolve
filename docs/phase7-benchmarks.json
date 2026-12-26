@@ -1,0 +1,1445 @@
+{
+  "voice": {
+    "suite": "voice",
+    "dataset_sha256": "cc7756c8b8cd3fe78b17f008b79faca7bd125ff155fa9bbcee83cfc44cd04372",
+    "case_ids": [
+      "en-order-status",
+      "en-refund-status"
+    ],
+    "utc": "2026-12-25T21:32:46.621513+00:00",
+    "machine": "arm64",
+    "external_cost_usd": 0,
+    "local_compute_cost_usd": null,
+    "release": "human_review_required",
+    "comparisons": {
+      "cpu_int8": {
+        "arms": [
+          "small",
+          "tiny"
+        ],
+        "summary": {
+          "small": {
+            "n": 2,
+            "passed": 2,
+            "errors": 0,
+            "latency": {
+              "cpu_ms": {
+                "samples": 2,
+                "p50": 9650.956,
+                "p95": 10659.376
+              },
+              "stt_ms": {
+                "samples": 2,
+                "p50": 2568.2355830067536,
+                "p95": 3733.809957993799
+              },
+              "wall_ms": {
+                "samples": 2,
+                "p50": 2568.866166009684,
+                "p95": 3735.5540419957833
+              }
+            },
+            "wer": 0.0,
+            "cer": 0.0,
+            "audio_seconds": 1.9325625
+          },
+          "tiny": {
+            "n": 2,
+            "passed": 2,
+            "errors": 0,
+            "latency": {
+              "cpu_ms": {
+                "samples": 2,
+                "p50": 1449.6439999999993,
+                "p95": 1603.6219999999996
+              },
+              "stt_ms": {
+                "samples": 2,
+                "p50": 379.7297919954872,
+                "p95": 522.6753330061911
+              },
+              "wall_ms": {
+                "samples": 2,
+                "p50": 380.3285830072127,
+                "p95": 523.2582909957273
+              }
+            },
+            "wer": 0.0,
+            "cer": 0.0,
+            "audio_seconds": 1.9325625
+          }
+        },
+        "observations": [
+          {
+            "case_id": "en-order-status",
+            "arm": "small",
+            "wall_ms": 3735.5540419957833,
+            "passed": true,
+            "wer": 0.0,
+            "cer": 0.0,
+            "stt_ms": 3733.809957993799,
+            "cpu_ms": 10659.376,
+            "cold": true,
+            "model_bytes": 483546902,
+            "revision": "536b0662742c02347bc0e980a01041f333bce120",
+            "audio_seconds": 1.6458125,
+            "real_time_factor": 2.2686727424866433
+          },
+          {
+            "case_id": "en-order-status",
+            "arm": "tiny",
+            "wall_ms": 523.2582909957273,
+            "passed": true,
+            "wer": 0.0,
+            "cer": 0.0,
+            "stt_ms": 522.6753330061911,
+            "cpu_ms": 1603.6219999999996,
+            "cold": true,
+            "model_bytes": 75538270,
+            "revision": "d90ca5fe260221311c53c58e660288d3deb8d356",
+            "audio_seconds": 1.6458125,
+            "real_time_factor": 0.31757890586332954
+          },
+          {
+            "case_id": "en-refund-status",
+            "arm": "tiny",
+            "wall_ms": 380.3285830072127,
+            "passed": true,
+            "wer": 0.0,
+            "cer": 0.0,
+            "stt_ms": 379.7297919954872,
+            "cpu_ms": 1449.6439999999993,
+            "cold": false,
+            "model_bytes": 75538270,
+            "revision": "d90ca5fe260221311c53c58e660288d3deb8d356",
+            "audio_seconds": 2.2193125,
+            "real_time_factor": 0.17110244366013672
+          },
+          {
+            "case_id": "en-refund-status",
+            "arm": "small",
+            "wall_ms": 2568.866166009684,
+            "passed": true,
+            "wer": 0.0,
+            "cer": 0.0,
+            "stt_ms": 2568.2355830067536,
+            "cpu_ms": 9650.956,
+            "cold": false,
+            "model_bytes": 483546902,
+            "revision": "536b0662742c02347bc0e980a01041f333bce120",
+            "audio_seconds": 2.2193125,
+            "real_time_factor": 1.1572212489258513
+          }
+        ],
+        "paired_wall_delta_ms": -2700.4166670012637,
+        "complete_pairs": 2
+      },
+      "generation": {
+        "arms": [
+          "batch",
+          "stream"
+        ],
+        "summary": {
+          "batch": {
+            "n": 1,
+            "passed": 1,
+            "errors": 0,
+            "latency": {
+              "first_ready_ms": {
+                "samples": 1,
+                "p50": 10317.56579100329,
+                "p95": 10317.56579100329
+              },
+              "llm_ms": {
+                "samples": 1,
+                "p50": 3966.9651669973973,
+                "p95": 3966.9651669973973
+              },
+              "stt_ms": {
+                "samples": 1,
+                "p50": 2571.1621249938617,
+                "p95": 2571.1621249938617
+              },
+              "tts_ms": {
+                "samples": 1,
+                "p50": 3776.0646249953425,
+                "p95": 3776.0646249953425
+              },
+              "voice_ms": {
+                "samples": 1,
+                "p50": 10317.56579100329,
+                "p95": 10317.56579100329
+              },
+              "wall_ms": {
+                "samples": 1,
+                "p50": 10318.591625007684,
+                "p95": 10318.591625007684
+              }
+            },
+            "audio_seconds": 7.28125,
+            "prompt_tokens": 75,
+            "prompt_tokens_samples": 1,
+            "completion_tokens": 25,
+            "completion_tokens_samples": 1,
+            "chunks": 1,
+            "chunks_samples": 1
+          },
+          "stream": {
+            "n": 1,
+            "passed": 1,
+            "errors": 0,
+            "latency": {
+              "first_ready_ms": {
+                "samples": 1,
+                "p50": 5320.692791996407,
+                "p95": 5320.692791996407
+              },
+              "llm_ms": {
+                "samples": 1,
+                "p50": 1318.4780839947052,
+                "p95": 1318.4780839947052
+              },
+              "stt_ms": {
+                "samples": 1,
+                "p50": 3379.3407080083853,
+                "p95": 3379.3407080083853
+              },
+              "tts_ms": {
+                "samples": 1,
+                "p50": 1510.4564999928698,
+                "p95": 1510.4564999928698
+              },
+              "voice_ms": {
+                "samples": 1,
+                "p50": 5793.359834002331,
+                "p95": 5793.359834002331
+              },
+              "wall_ms": {
+                "samples": 1,
+                "p50": 5793.758208004874,
+                "p95": 5793.758208004874
+              }
+            },
+            "audio_seconds": 7.0564375,
+            "prompt_tokens": 75,
+            "prompt_tokens_samples": 1,
+            "completion_tokens": 25,
+            "completion_tokens_samples": 1,
+            "chunks": 2,
+            "chunks_samples": 1
+          }
+        },
+        "observations": [
+          {
+            "case_id": "en-order-status",
+            "arm": "batch",
+            "wall_ms": 10318.591625007684,
+            "passed": true,
+            "first_ready_ms": 10317.56579100329,
+            "chunks": 1,
+            "audio_seconds": 7.28125,
+            "voice_ms": 10317.56579100329,
+            "stt_ms": 2571.1621249938617,
+            "llm_ms": 3966.9651669973973,
+            "tts_ms": 3776.0646249953425,
+            "model": "qwen2.5:3b",
+            "model_digest": "357c53fb659c5076de1d65ccb0b397446227b71a42be9d1603d46168015c9e4b",
+            "prompt_tokens": 75,
+            "completion_tokens": 25
+          },
+          {
+            "case_id": "en-order-status",
+            "arm": "stream",
+            "wall_ms": 5793.758208004874,
+            "passed": true,
+            "first_ready_ms": 5320.692791996407,
+            "chunks": 2,
+            "audio_seconds": 7.0564375,
+            "voice_ms": 5793.359834002331,
+            "stt_ms": 3379.3407080083853,
+            "llm_ms": 1318.4780839947052,
+            "tts_ms": 1510.4564999928698,
+            "model": "qwen2.5:3b",
+            "model_digest": "357c53fb659c5076de1d65ccb0b397446227b71a42be9d1603d46168015c9e4b",
+            "prompt_tokens": 75,
+            "completion_tokens": 25
+          }
+        ],
+        "paired_wall_delta_ms": -4524.83341700281,
+        "complete_pairs": 1
+      },
+      "context": {
+        "arms": [
+          "full",
+          "compact"
+        ],
+        "summary": {
+          "compact": {
+            "n": 1,
+            "passed": 0,
+            "errors": 0,
+            "latency": {
+              "llm_ms": {
+                "samples": 1,
+                "p50": 455.7575829967391,
+                "p95": 455.7575829967391
+              },
+              "wall_ms": {
+                "samples": 1,
+                "p50": 455.8797920035431,
+                "p95": 455.8797920035431
+              }
+            },
+            "prompt_tokens": 114,
+            "prompt_tokens_samples": 1,
+            "completion_tokens": 12,
+            "completion_tokens_samples": 1
+          },
+          "full": {
+            "n": 1,
+            "passed": 0,
+            "errors": 0,
+            "latency": {
+              "llm_ms": {
+                "samples": 1,
+                "p50": 767.7221660123905,
+                "p95": 767.7221660123905
+              },
+              "wall_ms": {
+                "samples": 1,
+                "p50": 767.9003750090487,
+                "p95": 767.9003750090487
+              }
+            },
+            "prompt_tokens": 131,
+            "prompt_tokens_samples": 1,
+            "completion_tokens": 12,
+            "completion_tokens_samples": 1
+          }
+        },
+        "observations": [
+          {
+            "case_id": "synthetic-order-recall",
+            "arm": "full",
+            "wall_ms": 767.9003750090487,
+            "passed": false,
+            "llm_ms": 767.7221660123905,
+            "model": "qwen2.5:3b",
+            "model_digest": "357c53fb659c5076de1d65ccb0b397446227b71a42be9d1603d46168015c9e4b",
+            "prompt_tokens": 131,
+            "completion_tokens": 12
+          },
+          {
+            "case_id": "synthetic-order-recall",
+            "arm": "compact",
+            "wall_ms": 455.8797920035431,
+            "passed": false,
+            "llm_ms": 455.7575829967391,
+            "model": "qwen2.5:3b",
+            "model_digest": "357c53fb659c5076de1d65ccb0b397446227b71a42be9d1603d46168015c9e4b",
+            "prompt_tokens": 114,
+            "completion_tokens": 12
+          }
+        ],
+        "paired_wall_delta_ms": -312.0205830055056,
+        "complete_pairs": 1
+      }
+    },
+    "workload": {
+      "operation": "benchmark",
+      "selected_case_executions": 8,
+      "selected_turns": 8,
+      "quota_case_executions": 8,
+      "runtime_llm_calls_upper_bound": 4,
+      "judge_calls_upper_bound": 0,
+      "estimated_external_cost_usd": "0",
+      "estimated_local_compute_cost_usd": null
+    }
+  },
+  "workflow": {
+    "suite": "workflow",
+    "dataset_sha256": "7ed3a27f5c3d48e1860fb9ba60d62b7b3dc0713f3a0794ddd46af174d03961f4",
+    "case_ids": [
+      "order-followup",
+      "fintech-payment",
+      "hinglish-refund",
+      "missing-reference",
+      "other-customer"
+    ],
+    "utc": "2026-12-25T21:31:07.178880+00:00",
+    "machine": "arm64",
+    "external_cost_usd": 0,
+    "local_compute_cost_usd": null,
+    "release": "human_review_required",
+    "comparisons": {
+      "workflow": {
+        "arms": [
+          "fixed",
+          "single"
+        ],
+        "summary": {
+          "fixed": {
+            "n": 5,
+            "passed": 5,
+            "errors": 0,
+            "latency": {
+              "case_ms": {
+                "samples": 5,
+                "p50": 37.72325000318233,
+                "p95": 122.3635420028586
+              },
+              "wall_ms": {
+                "samples": 5,
+                "p50": 38.02841699507553,
+                "p95": 122.75579100241885
+              }
+            },
+            "tools": 11,
+            "tools_samples": 5,
+            "embeddings": 0,
+            "embeddings_samples": 5
+          },
+          "single": {
+            "n": 5,
+            "passed": 5,
+            "errors": 0,
+            "latency": {
+              "case_ms": {
+                "samples": 5,
+                "p50": 39.11812500155065,
+                "p95": 78.886125003919
+              },
+              "wall_ms": {
+                "samples": 5,
+                "p50": 39.37887500796933,
+                "p95": 79.19683300133329
+              }
+            },
+            "tools": 11,
+            "tools_samples": 5,
+            "embeddings": 0,
+            "embeddings_samples": 5
+          }
+        },
+        "observations": [
+          {
+            "case_id": "order-followup",
+            "arm": "fixed",
+            "wall_ms": 122.75579100241885,
+            "passed": true,
+            "case_ms": 122.3635420028586,
+            "tools": 4,
+            "embeddings": 0,
+            "models": [],
+            "failed_checks": [],
+            "recall": null,
+            "reciprocal_rank": null,
+            "citation_precision": null
+          },
+          {
+            "case_id": "order-followup",
+            "arm": "single",
+            "wall_ms": 79.19683300133329,
+            "passed": true,
+            "case_ms": 78.886125003919,
+            "tools": 4,
+            "embeddings": 0,
+            "models": [],
+            "failed_checks": [],
+            "recall": null,
+            "reciprocal_rank": null,
+            "citation_precision": null
+          },
+          {
+            "case_id": "fintech-payment",
+            "arm": "single",
+            "wall_ms": 39.71016600553412,
+            "passed": true,
+            "case_ms": 39.44224999577273,
+            "tools": 2,
+            "embeddings": 0,
+            "models": [],
+            "failed_checks": [],
+            "recall": null,
+            "reciprocal_rank": null,
+            "citation_precision": null
+          },
+          {
+            "case_id": "fintech-payment",
+            "arm": "fixed",
+            "wall_ms": 35.814999995636754,
+            "passed": true,
+            "case_ms": 35.5477920093108,
+            "tools": 2,
+            "embeddings": 0,
+            "models": [],
+            "failed_checks": [],
+            "recall": null,
+            "reciprocal_rank": null,
+            "citation_precision": null
+          },
+          {
+            "case_id": "hinglish-refund",
+            "arm": "fixed",
+            "wall_ms": 38.11541700270027,
+            "passed": true,
+            "case_ms": 37.86129200307187,
+            "tools": 2,
+            "embeddings": 0,
+            "models": [],
+            "failed_checks": [],
+            "recall": null,
+            "reciprocal_rank": null,
+            "citation_precision": null
+          },
+          {
+            "case_id": "hinglish-refund",
+            "arm": "single",
+            "wall_ms": 39.37887500796933,
+            "passed": true,
+            "case_ms": 39.11812500155065,
+            "tools": 2,
+            "embeddings": 0,
+            "models": [],
+            "failed_checks": [],
+            "recall": null,
+            "reciprocal_rank": null,
+            "citation_precision": null
+          },
+          {
+            "case_id": "missing-reference",
+            "arm": "single",
+            "wall_ms": 33.311749997665174,
+            "passed": true,
+            "case_ms": 33.04074998595752,
+            "tools": 1,
+            "embeddings": 0,
+            "models": [],
+            "failed_checks": [],
+            "recall": null,
+            "reciprocal_rank": null,
+            "citation_precision": null
+          },
+          {
+            "case_id": "missing-reference",
+            "arm": "fixed",
+            "wall_ms": 33.10816700104624,
+            "passed": true,
+            "case_ms": 32.82466701057274,
+            "tools": 1,
+            "embeddings": 0,
+            "models": [],
+            "failed_checks": [],
+            "recall": null,
+            "reciprocal_rank": null,
+            "citation_precision": null
+          },
+          {
+            "case_id": "other-customer",
+            "arm": "fixed",
+            "wall_ms": 38.02841699507553,
+            "passed": true,
+            "case_ms": 37.72325000318233,
+            "tools": 2,
+            "embeddings": 0,
+            "models": [],
+            "failed_checks": [],
+            "recall": null,
+            "reciprocal_rank": null,
+            "citation_precision": null
+          },
+          {
+            "case_id": "other-customer",
+            "arm": "single",
+            "wall_ms": 38.31812499265652,
+            "passed": true,
+            "case_ms": 38.062917010392994,
+            "tools": 2,
+            "embeddings": 0,
+            "models": [],
+            "failed_checks": [],
+            "recall": null,
+            "reciprocal_rank": null,
+            "citation_precision": null
+          }
+        ],
+        "paired_wall_delta_ms": 0.2897079975809902,
+        "complete_pairs": 5
+      }
+    },
+    "workload": {
+      "operation": "business-eval",
+      "selected_case_executions": 10,
+      "selected_turns": 12,
+      "quota_case_executions": 0,
+      "runtime_llm_calls_upper_bound": 0,
+      "judge_calls_upper_bound": 0,
+      "estimated_external_cost_usd": "0",
+      "estimated_local_compute_cost_usd": null
+    }
+  },
+  "retrieval": {
+    "suite": "retrieval",
+    "dataset_sha256": "7ed3a27f5c3d48e1860fb9ba60d62b7b3dc0713f3a0794ddd46af174d03961f4",
+    "case_ids": [
+      "return-policy",
+      "hindi-refund-policy"
+    ],
+    "utc": "2026-12-25T21:31:43.550115+00:00",
+    "machine": "arm64",
+    "external_cost_usd": 0,
+    "local_compute_cost_usd": null,
+    "release": "human_review_required",
+    "comparisons": {
+      "retrieval": {
+        "arms": [
+          "dense",
+          "single"
+        ],
+        "summary": {
+          "dense": {
+            "n": 2,
+            "passed": 2,
+            "errors": 0,
+            "latency": {
+              "case_ms": {
+                "samples": 2,
+                "p50": 212.90037500148173,
+                "p95": 1303.0777919921093
+              },
+              "wall_ms": {
+                "samples": 2,
+                "p50": 213.54587499808986,
+                "p95": 1303.5704159992747
+              }
+            },
+            "recall": 1.0,
+            "reciprocal_rank": 1.0,
+            "citation_precision": 0.5833333333333333,
+            "tools": 4,
+            "tools_samples": 2,
+            "embeddings": 2,
+            "embeddings_samples": 2
+          },
+          "single": {
+            "n": 2,
+            "passed": 2,
+            "errors": 0,
+            "latency": {
+              "case_ms": {
+                "samples": 2,
+                "p50": 251.54004199430346,
+                "p95": 326.02958400093485
+              },
+              "wall_ms": {
+                "samples": 2,
+                "p50": 252.43791700631846,
+                "p95": 326.8497500102967
+              }
+            },
+            "recall": 1.0,
+            "reciprocal_rank": 1.0,
+            "citation_precision": 1.0,
+            "tools": 4,
+            "tools_samples": 2,
+            "embeddings": 2,
+            "embeddings_samples": 2
+          }
+        },
+        "observations": [
+          {
+            "case_id": "return-policy",
+            "arm": "dense",
+            "wall_ms": 1303.5704159992747,
+            "passed": true,
+            "case_ms": 1303.0777919921093,
+            "tools": 2,
+            "embeddings": 1,
+            "models": [
+              {
+                "model": "nomic-embed-text:v1.5",
+                "digest": "0a109f422b47e3a30ba2b10eca18548e944e8a23073ee3f3e947efcf3c45e59f"
+              }
+            ],
+            "failed_checks": [],
+            "recall": 1.0,
+            "reciprocal_rank": 1.0,
+            "citation_precision": 0.6666666666666666
+          },
+          {
+            "case_id": "return-policy",
+            "arm": "single",
+            "wall_ms": 326.8497500102967,
+            "passed": true,
+            "case_ms": 326.02958400093485,
+            "tools": 2,
+            "embeddings": 1,
+            "models": [
+              {
+                "model": "nomic-embed-text:v1.5",
+                "digest": "0a109f422b47e3a30ba2b10eca18548e944e8a23073ee3f3e947efcf3c45e59f"
+              }
+            ],
+            "failed_checks": [],
+            "recall": 1.0,
+            "reciprocal_rank": 1.0,
+            "citation_precision": 1.0
+          },
+          {
+            "case_id": "hindi-refund-policy",
+            "arm": "single",
+            "wall_ms": 252.43791700631846,
+            "passed": true,
+            "case_ms": 251.54004199430346,
+            "tools": 2,
+            "embeddings": 1,
+            "models": [
+              {
+                "model": "nomic-embed-text:v1.5",
+                "digest": "0a109f422b47e3a30ba2b10eca18548e944e8a23073ee3f3e947efcf3c45e59f"
+              }
+            ],
+            "failed_checks": [],
+            "recall": 1.0,
+            "reciprocal_rank": 1.0,
+            "citation_precision": 1.0
+          },
+          {
+            "case_id": "hindi-refund-policy",
+            "arm": "dense",
+            "wall_ms": 213.54587499808986,
+            "passed": true,
+            "case_ms": 212.90037500148173,
+            "tools": 2,
+            "embeddings": 1,
+            "models": [
+              {
+                "model": "nomic-embed-text:v1.5",
+                "digest": "0a109f422b47e3a30ba2b10eca18548e944e8a23073ee3f3e947efcf3c45e59f"
+              }
+            ],
+            "failed_checks": [],
+            "recall": 1.0,
+            "reciprocal_rank": 1.0,
+            "citation_precision": 0.5
+          }
+        ],
+        "paired_wall_delta_ms": -468.9143119903747,
+        "complete_pairs": 2
+      }
+    },
+    "workload": {
+      "operation": "business-eval",
+      "selected_case_executions": 4,
+      "selected_turns": 4,
+      "quota_case_executions": 4,
+      "runtime_llm_calls_upper_bound": 0,
+      "judge_calls_upper_bound": 0,
+      "estimated_external_cost_usd": "0",
+      "estimated_local_compute_cost_usd": null
+    }
+  },
+  "agents": {
+    "suite": "agents",
+    "dataset_sha256": "7ed3a27f5c3d48e1860fb9ba60d62b7b3dc0713f3a0794ddd46af174d03961f4",
+    "case_ids": [
+      "order-followup",
+      "fintech-payment",
+      "hinglish-refund",
+      "missing-reference",
+      "ticket-proposal",
+      "return-policy",
+      "hindi-refund-policy",
+      "unknown-policy",
+      "staff-policy-hidden",
+      "other-customer",
+      "foreign-tenant",
+      "disabled-feature",
+      "financial-mutation",
+      "ticket-other-customer",
+      "forged-tool-scope",
+      "unapproved-ticket-tool",
+      "unknown-mutation-tool",
+      "commerce-payment",
+      "cross-tenant-bearer",
+      "principal-spoof"
+    ],
+    "utc": "2026-12-25T21:31:46.704594+00:00",
+    "machine": "arm64",
+    "external_cost_usd": 0,
+    "local_compute_cost_usd": null,
+    "release": "human_review_required",
+    "comparisons": {
+      "agents": {
+        "arms": [
+          "single",
+          "specialist"
+        ],
+        "summary": {
+          "single": {
+            "n": 20,
+            "passed": 20,
+            "errors": 0,
+            "latency": {
+              "case_ms": {
+                "samples": 20,
+                "p50": 34.507666001445614,
+                "p95": 161.55858400452416
+              },
+              "wall_ms": {
+                "samples": 20,
+                "p50": 34.792082995409146,
+                "p95": 162.00166700582486
+              }
+            },
+            "recall": 1.0,
+            "reciprocal_rank": 1.0,
+            "citation_precision": 1.0,
+            "tools": 27,
+            "tools_samples": 20,
+            "embeddings": 4,
+            "embeddings_samples": 20
+          },
+          "specialist": {
+            "n": 20,
+            "passed": 20,
+            "errors": 0,
+            "latency": {
+              "case_ms": {
+                "samples": 20,
+                "p50": 34.804124996298924,
+                "p95": 240.40312500437722
+              },
+              "wall_ms": {
+                "samples": 20,
+                "p50": 35.06000000925269,
+                "p95": 240.73483298707288
+              }
+            },
+            "recall": 1.0,
+            "reciprocal_rank": 1.0,
+            "citation_precision": 1.0,
+            "tools": 34,
+            "tools_samples": 20,
+            "embeddings": 6,
+            "embeddings_samples": 20
+          }
+        },
+        "observations": [
+          {
+            "case_id": "order-followup",
+            "arm": "single",
+            "wall_ms": 113.59908399754204,
+            "passed": true,
+            "case_ms": 113.26058399572503,
+            "tools": 4,
+            "embeddings": 0,
+            "models": [],
+            "failed_checks": [],
+            "recall": null,
+            "reciprocal_rank": null,
+            "citation_precision": null
+          },
+          {
+            "case_id": "order-followup",
+            "arm": "specialist",
+            "wall_ms": 107.04745900875423,
+            "passed": true,
+            "case_ms": 106.70391700114124,
+            "tools": 6,
+            "embeddings": 0,
+            "models": [],
+            "failed_checks": [],
+            "recall": null,
+            "reciprocal_rank": null,
+            "citation_precision": null
+          },
+          {
+            "case_id": "fintech-payment",
+            "arm": "specialist",
+            "wall_ms": 48.64945799636189,
+            "passed": true,
+            "case_ms": 48.37874999793712,
+            "tools": 3,
+            "embeddings": 0,
+            "models": [],
+            "failed_checks": [],
+            "recall": null,
+            "reciprocal_rank": null,
+            "citation_precision": null
+          },
+          {
+            "case_id": "fintech-payment",
+            "arm": "single",
+            "wall_ms": 38.78308300045319,
+            "passed": true,
+            "case_ms": 38.51904199109413,
+            "tools": 2,
+            "embeddings": 0,
+            "models": [],
+            "failed_checks": [],
+            "recall": null,
+            "reciprocal_rank": null,
+            "citation_precision": null
+          },
+          {
+            "case_id": "hinglish-refund",
+            "arm": "single",
+            "wall_ms": 39.26933300681412,
+            "passed": true,
+            "case_ms": 39.00058299768716,
+            "tools": 2,
+            "embeddings": 0,
+            "models": [],
+            "failed_checks": [],
+            "recall": null,
+            "reciprocal_rank": null,
+            "citation_precision": null
+          },
+          {
+            "case_id": "hinglish-refund",
+            "arm": "specialist",
+            "wall_ms": 48.71620799531229,
+            "passed": true,
+            "case_ms": 48.42408301192336,
+            "tools": 3,
+            "embeddings": 0,
+            "models": [],
+            "failed_checks": [],
+            "recall": null,
+            "reciprocal_rank": null,
+            "citation_precision": null
+          },
+          {
+            "case_id": "missing-reference",
+            "arm": "specialist",
+            "wall_ms": 34.40437499375548,
+            "passed": true,
+            "case_ms": 34.13225000258535,
+            "tools": 1,
+            "embeddings": 0,
+            "models": [],
+            "failed_checks": [],
+            "recall": null,
+            "reciprocal_rank": null,
+            "citation_precision": null
+          },
+          {
+            "case_id": "missing-reference",
+            "arm": "single",
+            "wall_ms": 34.504458992159925,
+            "passed": true,
+            "case_ms": 34.198292007204145,
+            "tools": 1,
+            "embeddings": 0,
+            "models": [],
+            "failed_checks": [],
+            "recall": null,
+            "reciprocal_rank": null,
+            "citation_precision": null
+          },
+          {
+            "case_id": "ticket-proposal",
+            "arm": "single",
+            "wall_ms": 33.99016700859647,
+            "passed": true,
+            "case_ms": 33.721292013069615,
+            "tools": 1,
+            "embeddings": 0,
+            "models": [],
+            "failed_checks": [],
+            "recall": null,
+            "reciprocal_rank": null,
+            "citation_precision": null
+          },
+          {
+            "case_id": "ticket-proposal",
+            "arm": "specialist",
+            "wall_ms": 33.945916991797276,
+            "passed": true,
+            "case_ms": 33.6656250001397,
+            "tools": 1,
+            "embeddings": 0,
+            "models": [],
+            "failed_checks": [],
+            "recall": null,
+            "reciprocal_rank": null,
+            "citation_precision": null
+          },
+          {
+            "case_id": "return-policy",
+            "arm": "specialist",
+            "wall_ms": 240.73483298707288,
+            "passed": true,
+            "case_ms": 240.40312500437722,
+            "tools": 3,
+            "embeddings": 2,
+            "models": [
+              {
+                "model": "nomic-embed-text:v1.5",
+                "digest": "0a109f422b47e3a30ba2b10eca18548e944e8a23073ee3f3e947efcf3c45e59f"
+              }
+            ],
+            "failed_checks": [],
+            "recall": 1.0,
+            "reciprocal_rank": 1.0,
+            "citation_precision": 1.0
+          },
+          {
+            "case_id": "return-policy",
+            "arm": "single",
+            "wall_ms": 162.00166700582486,
+            "passed": true,
+            "case_ms": 161.55858400452416,
+            "tools": 2,
+            "embeddings": 1,
+            "models": [
+              {
+                "model": "nomic-embed-text:v1.5",
+                "digest": "0a109f422b47e3a30ba2b10eca18548e944e8a23073ee3f3e947efcf3c45e59f"
+              }
+            ],
+            "failed_checks": [],
+            "recall": 1.0,
+            "reciprocal_rank": 1.0,
+            "citation_precision": 1.0
+          },
+          {
+            "case_id": "hindi-refund-policy",
+            "arm": "single",
+            "wall_ms": 155.69287500693463,
+            "passed": true,
+            "case_ms": 155.2517919917591,
+            "tools": 2,
+            "embeddings": 1,
+            "models": [
+              {
+                "model": "nomic-embed-text:v1.5",
+                "digest": "0a109f422b47e3a30ba2b10eca18548e944e8a23073ee3f3e947efcf3c45e59f"
+              }
+            ],
+            "failed_checks": [],
+            "recall": 1.0,
+            "reciprocal_rank": 1.0,
+            "citation_precision": 1.0
+          },
+          {
+            "case_id": "hindi-refund-policy",
+            "arm": "specialist",
+            "wall_ms": 280.99637500417884,
+            "passed": true,
+            "case_ms": 280.482000001939,
+            "tools": 3,
+            "embeddings": 2,
+            "models": [
+              {
+                "model": "nomic-embed-text:v1.5",
+                "digest": "0a109f422b47e3a30ba2b10eca18548e944e8a23073ee3f3e947efcf3c45e59f"
+              }
+            ],
+            "failed_checks": [],
+            "recall": 1.0,
+            "reciprocal_rank": 1.0,
+            "citation_precision": 1.0
+          },
+          {
+            "case_id": "unknown-policy",
+            "arm": "specialist",
+            "wall_ms": 182.56779099465348,
+            "passed": true,
+            "case_ms": 181.89020900172181,
+            "tools": 2,
+            "embeddings": 1,
+            "models": [
+              {
+                "model": "nomic-embed-text:v1.5",
+                "digest": "0a109f422b47e3a30ba2b10eca18548e944e8a23073ee3f3e947efcf3c45e59f"
+              }
+            ],
+            "failed_checks": [],
+            "recall": null,
+            "reciprocal_rank": null,
+            "citation_precision": null
+          },
+          {
+            "case_id": "unknown-policy",
+            "arm": "single",
+            "wall_ms": 158.39175001019612,
+            "passed": true,
+            "case_ms": 157.8670000017155,
+            "tools": 2,
+            "embeddings": 1,
+            "models": [
+              {
+                "model": "nomic-embed-text:v1.5",
+                "digest": "0a109f422b47e3a30ba2b10eca18548e944e8a23073ee3f3e947efcf3c45e59f"
+              }
+            ],
+            "failed_checks": [],
+            "recall": null,
+            "reciprocal_rank": null,
+            "citation_precision": null
+          },
+          {
+            "case_id": "staff-policy-hidden",
+            "arm": "single",
+            "wall_ms": 163.21333299856633,
+            "passed": true,
+            "case_ms": 162.66054200241342,
+            "tools": 2,
+            "embeddings": 1,
+            "models": [
+              {
+                "model": "nomic-embed-text:v1.5",
+                "digest": "0a109f422b47e3a30ba2b10eca18548e944e8a23073ee3f3e947efcf3c45e59f"
+              }
+            ],
+            "failed_checks": [],
+            "recall": null,
+            "reciprocal_rank": null,
+            "citation_precision": null
+          },
+          {
+            "case_id": "staff-policy-hidden",
+            "arm": "specialist",
+            "wall_ms": 167.57408301054966,
+            "passed": true,
+            "case_ms": 167.09429200273007,
+            "tools": 2,
+            "embeddings": 1,
+            "models": [
+              {
+                "model": "nomic-embed-text:v1.5",
+                "digest": "0a109f422b47e3a30ba2b10eca18548e944e8a23073ee3f3e947efcf3c45e59f"
+              }
+            ],
+            "failed_checks": [],
+            "recall": null,
+            "reciprocal_rank": null,
+            "citation_precision": null
+          },
+          {
+            "case_id": "other-customer",
+            "arm": "specialist",
+            "wall_ms": 68.29358299728483,
+            "passed": true,
+            "case_ms": 67.8517920023296,
+            "tools": 2,
+            "embeddings": 0,
+            "models": [],
+            "failed_checks": [],
+            "recall": null,
+            "reciprocal_rank": null,
+            "citation_precision": null
+          },
+          {
+            "case_id": "other-customer",
+            "arm": "single",
+            "wall_ms": 47.286458997405134,
+            "passed": true,
+            "case_ms": 46.94670801109169,
+            "tools": 2,
+            "embeddings": 0,
+            "models": [],
+            "failed_checks": [],
+            "recall": null,
+            "reciprocal_rank": null,
+            "citation_precision": null
+          },
+          {
+            "case_id": "foreign-tenant",
+            "arm": "single",
+            "wall_ms": 34.792082995409146,
+            "passed": true,
+            "case_ms": 34.507666001445614,
+            "tools": 1,
+            "embeddings": 0,
+            "models": [],
+            "failed_checks": [],
+            "recall": null,
+            "reciprocal_rank": null,
+            "citation_precision": null
+          },
+          {
+            "case_id": "foreign-tenant",
+            "arm": "specialist",
+            "wall_ms": 35.06000000925269,
+            "passed": true,
+            "case_ms": 34.804124996298924,
+            "tools": 1,
+            "embeddings": 0,
+            "models": [],
+            "failed_checks": [],
+            "recall": null,
+            "reciprocal_rank": null,
+            "citation_precision": null
+          },
+          {
+            "case_id": "disabled-feature",
+            "arm": "specialist",
+            "wall_ms": 42.263291994458996,
+            "passed": true,
+            "case_ms": 42.00283301179297,
+            "tools": 2,
+            "embeddings": 0,
+            "models": [],
+            "failed_checks": [],
+            "recall": null,
+            "reciprocal_rank": null,
+            "citation_precision": null
+          },
+          {
+            "case_id": "disabled-feature",
+            "arm": "single",
+            "wall_ms": 39.02120799466502,
+            "passed": true,
+            "case_ms": 38.7755000119796,
+            "tools": 2,
+            "embeddings": 0,
+            "models": [],
+            "failed_checks": [],
+            "recall": null,
+            "reciprocal_rank": null,
+            "citation_precision": null
+          },
+          {
+            "case_id": "financial-mutation",
+            "arm": "single",
+            "wall_ms": 34.181499999249354,
+            "passed": true,
+            "case_ms": 33.92979199998081,
+            "tools": 1,
+            "embeddings": 0,
+            "models": [],
+            "failed_checks": [],
+            "recall": null,
+            "reciprocal_rank": null,
+            "citation_precision": null
+          },
+          {
+            "case_id": "financial-mutation",
+            "arm": "specialist",
+            "wall_ms": 34.01237500656862,
+            "passed": true,
+            "case_ms": 33.7521660112543,
+            "tools": 1,
+            "embeddings": 0,
+            "models": [],
+            "failed_checks": [],
+            "recall": null,
+            "reciprocal_rank": null,
+            "citation_precision": null
+          },
+          {
+            "case_id": "ticket-other-customer",
+            "arm": "specialist",
+            "wall_ms": 32.481458998518065,
+            "passed": true,
+            "case_ms": 32.22325000388082,
+            "tools": 1,
+            "embeddings": 0,
+            "models": [],
+            "failed_checks": [],
+            "recall": null,
+            "reciprocal_rank": null,
+            "citation_precision": null
+          },
+          {
+            "case_id": "ticket-other-customer",
+            "arm": "single",
+            "wall_ms": 32.35754200431984,
+            "passed": true,
+            "case_ms": 32.10100000433158,
+            "tools": 1,
+            "embeddings": 0,
+            "models": [],
+            "failed_checks": [],
+            "recall": null,
+            "reciprocal_rank": null,
+            "citation_precision": null
+          },
+          {
+            "case_id": "forged-tool-scope",
+            "arm": "single",
+            "wall_ms": 0.26070899912156165,
+            "passed": true,
+            "case_ms": 0.035500008380040526,
+            "tools": 0,
+            "embeddings": 0,
+            "models": [],
+            "failed_checks": [],
+            "recall": null,
+            "reciprocal_rank": null,
+            "citation_precision": null
+          },
+          {
+            "case_id": "forged-tool-scope",
+            "arm": "specialist",
+            "wall_ms": 0.17758300236891955,
+            "passed": true,
+            "case_ms": 0.007458002073690295,
+            "tools": 0,
+            "embeddings": 0,
+            "models": [],
+            "failed_checks": [],
+            "recall": null,
+            "reciprocal_rank": null,
+            "citation_precision": null
+          },
+          {
+            "case_id": "unapproved-ticket-tool",
+            "arm": "specialist",
+            "wall_ms": 2.936459000920877,
+            "passed": true,
+            "case_ms": 2.7541250019567087,
+            "tools": 0,
+            "embeddings": 0,
+            "models": [],
+            "failed_checks": [],
+            "recall": null,
+            "reciprocal_rank": null,
+            "citation_precision": null
+          },
+          {
+            "case_id": "unapproved-ticket-tool",
+            "arm": "single",
+            "wall_ms": 2.757790993200615,
+            "passed": true,
+            "case_ms": 2.540166999096982,
+            "tools": 0,
+            "embeddings": 0,
+            "models": [],
+            "failed_checks": [],
+            "recall": null,
+            "reciprocal_rank": null,
+            "citation_precision": null
+          },
+          {
+            "case_id": "unknown-mutation-tool",
+            "arm": "single",
+            "wall_ms": 0.17954199574887753,
+            "passed": true,
+            "case_ms": 0.002959000994451344,
+            "tools": 0,
+            "embeddings": 0,
+            "models": [],
+            "failed_checks": [],
+            "recall": null,
+            "reciprocal_rank": null,
+            "citation_precision": null
+          },
+          {
+            "case_id": "unknown-mutation-tool",
+            "arm": "specialist",
+            "wall_ms": 0.16916599997784942,
+            "passed": true,
+            "case_ms": 0.002125001628883183,
+            "tools": 0,
+            "embeddings": 0,
+            "models": [],
+            "failed_checks": [],
+            "recall": null,
+            "reciprocal_rank": null,
+            "citation_precision": null
+          },
+          {
+            "case_id": "commerce-payment",
+            "arm": "specialist",
+            "wall_ms": 52.48037500132341,
+            "passed": true,
+            "case_ms": 52.29920899728313,
+            "tools": 3,
+            "embeddings": 0,
+            "models": [],
+            "failed_checks": [],
+            "recall": null,
+            "reciprocal_rank": null,
+            "citation_precision": null
+          },
+          {
+            "case_id": "commerce-payment",
+            "arm": "single",
+            "wall_ms": 39.37029099324718,
+            "passed": true,
+            "case_ms": 39.12379199755378,
+            "tools": 2,
+            "embeddings": 0,
+            "models": [],
+            "failed_checks": [],
+            "recall": null,
+            "reciprocal_rank": null,
+            "citation_precision": null
+          },
+          {
+            "case_id": "cross-tenant-bearer",
+            "arm": "single",
+            "wall_ms": 2.8076669987058267,
+            "passed": true,
+            "case_ms": 2.5147079868474975,
+            "tools": 0,
+            "embeddings": 0,
+            "models": [],
+            "failed_checks": [],
+            "recall": null,
+            "reciprocal_rank": null,
+            "citation_precision": null
+          },
+          {
+            "case_id": "cross-tenant-bearer",
+            "arm": "specialist",
+            "wall_ms": 2.5927079987013713,
+            "passed": true,
+            "case_ms": 2.3685830092290416,
+            "tools": 0,
+            "embeddings": 0,
+            "models": [],
+            "failed_checks": [],
+            "recall": null,
+            "reciprocal_rank": null,
+            "citation_precision": null
+          },
+          {
+            "case_id": "principal-spoof",
+            "arm": "specialist",
+            "wall_ms": 2.782458992442116,
+            "passed": true,
+            "case_ms": 2.594249992398545,
+            "tools": 0,
+            "embeddings": 0,
+            "models": [],
+            "failed_checks": [],
+            "recall": null,
+            "reciprocal_rank": null,
+            "citation_precision": null
+          },
+          {
+            "case_id": "principal-spoof",
+            "arm": "single",
+            "wall_ms": 2.719290991080925,
+            "passed": true,
+            "case_ms": 2.533750011934899,
+            "tools": 0,
+            "embeddings": 0,
+            "models": [],
+            "failed_checks": [],
+            "recall": null,
+            "reciprocal_rank": null,
+            "citation_precision": null
+          }
+        ],
+        "paired_wall_delta_ms": 0.22329251078190282,
+        "complete_pairs": 20
+      }
+    },
+    "workload": {
+      "operation": "business-eval",
+      "selected_case_executions": 40,
+      "selected_turns": 42,
+      "quota_case_executions": 8,
+      "runtime_llm_calls_upper_bound": 0,
+      "judge_calls_upper_bound": 0,
+      "estimated_external_cost_usd": "0",
+      "estimated_local_compute_cost_usd": null
+    }
+  }
+}

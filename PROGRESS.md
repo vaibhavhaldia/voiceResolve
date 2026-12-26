@@ -188,6 +188,26 @@ Developer checkpoint for Steps 58–60. The local demo migrated to schema v11 wi
 | 61 | Compose, health checks and configuration | Implemented. Compose configuration validated, database migration repeated and native dependency probes exercised. Docker Engine startup awaits a Docker host. |
 | 62 | OpenTelemetry, Prometheus, Grafana and logs | Implemented. Local OTLP, Prometheus scrape, Grafana provisioning and datasource checks, Jaeger lookup and alert rules verified. |
 
-[Acceptance commands](README.md#phase-7-steps-6162-acceptance) · [Deployment and monitoring guide](RUNBOOK.md#phase-7-steps-6162). Next planned step is 63, concurrent calls and draining.
+[Acceptance commands](README.md#phase-7-steps-6162-acceptance) · [Deployment and monitoring guide](RUNBOOK.md#phase-7-steps-6162). Steps 63 and 64 follow below.
 
 Final checks for 61–62: 317 Python tests passed. The opt-in integration scenario passed separately with Chromium, LiveKit and the native gateway. The collector received speech recognition, first audio and completed-turn samples during the real calls. All 26 JavaScript tests passed, along with Android and dashboard type checking, the standalone dashboard build, Python wheel packaging and three Prometheus rule checks. A dedicated Compose CI workflow exercises the container build, database, service health and signal delivery on a Docker host.
+
+### Steps 63–64
+
+| Step | What changed | What passed |
+|---|---|---|
+| 63 | Shared browser and Android room limit, bounded admission and media pressure, shared Whisper instance, graceful drain and call-capacity dashboard | Five simultaneous WebRTC sessions returned audio and saved owner history. The sixth start received HTTP 503. Real SIGUSR1 drain, voluntary release, forced cancellation and queue-overflow tests passed. |
+| 64 | Injection checks, retrieval filtering, redacted transcripts and evaluation traces, tenant and principal access tests | Adversarial, PostgreSQL RLS, redaction and cross-identity tests passed. |
+
+Default run: 342 passed, 2 opt-in tests skipped. Both opt-in tests passed separately. JavaScript suites: 4 dashboard, 19 mobile and 3 browser-state checks passed. Both TypeScript checks and local dashboard provisioning passed. The late Chromium SSE capture failure was fixed by teeing the same response before the UI consumes it.
+
+[Acceptance commands](README.md#phase-7-steps-6364-acceptance) · [Runbook](RUNBOOK.md#phase-7-steps-6364) · [Load results](MEASUREMENTS.md#phase-7-steps-6364). Next planned step: 65.
+
+### Steps 65–66
+
+AgentBench now compares CPU Whisper models, full and compact prompts, dense and hybrid
+retrieval, batch and streaming replies, fixed and LangGraph workflows, and single and
+specialist agents. Both agent arms passed 20/20. Both prompt variants missed strict
+reference recall. [Acceptance commands](README.md#phase-7-steps-6566-acceptance) ·
+[Measurements](MEASUREMENTS.md#phase-7-steps-6566) · [Paired results](docs/phase7-benchmarks.json).
+Next planned step is 67.

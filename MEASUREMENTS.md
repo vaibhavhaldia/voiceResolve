@@ -486,3 +486,68 @@ The browser test used a real loopback LiveKit room with a temporarily provisione
 An isolated PostgreSQL fixture, Python service and standalone Next.js server returned healthy readiness checks. HTTP 401 from the unauthenticated identity route appeared under its route template in Prometheus, and the exact response trace was retrievable from Jaeger via the collector. Grafana loaded eight provisioned panels. Both datasource health checks returned HTTP 200 with Jaeger 2.16.0 and the local Prometheus. Jaeger 2.23.0 served its v3 API but returned 404 to the bundled Grafana plugin's service query, so the stack uses the compatible v2.16.0 release. The native acceptance used loopback ports and isolated storage. A one-minute stale signal limit cleans up old collector series. Actual voice stage histograms were also observed during browser and mobile gateway test calls. No container throughput or production concurrency claim was measured.
 
 A final isolated acceptance run completed in 103.11 seconds with real browser, admin and native gateway flows. At the end of the call sequence, the largest cumulative collector counts per timing stage were five STT completions, five first-audio events and three completed turns. Several of the simulated calls exercised interruption. The earlier browser scenarios encountered a model timeout and a missing audio turn on individual attempts. Treat this as integration evidence rather than a reliability estimate. The final regression run passed 317 tests in 63.43 seconds, with the environment-dependent acceptance scenario selected separately.
+
+## Phase 7 steps 63–64
+
+The real local WebRTC test used five overlapping authenticated business rooms, an isolated commerce database, one shared CPU/int8 speech recognizer, native synthesis and a prerecorded English order-reference query. All five returned positive-duration reply audio and stored at least one completed turn. The sixth admission received HTTP 503 at capacity. The isolated acceptance also verified SIGUSR1, a rejected new call during drain and a clean owner disconnect on an existing call.
+
+| Measurement | Observed |
+|---|---|
+| Individual exchange times, sorted | 26.665, 29.196, 32.459, 35.764, 38.743 s |
+| Whole opt-in test | 44.67 s |
+| Controlled gateway | Five accepted, capacity and drain probes rejected, zero rooms left |
+| Frame pressure | A separate deterministic check rejected the next frame at 50 frames by default and 120 in the live test configuration |
+
+Exchange time starts when the probe starts its WebRTC exchange, including connection, clip upload, recognizer wait, workflow, synthesis and received reply audio. Five turns on one Mac give a median of 32.459 seconds. These data support a default two-room limit and do not establish a first-audio service objective. The controlled media check fills a real FIFO separately from the WebRTC path. The load scenario checks completion, audio and owner-scoped archival. The independent browser and gateway scenario checks the exact order answer.
+
+## Phase 7 Steps 65–66
+
+The [paired observations](docs/phase7-benchmarks.json) are development measurements on an
+arm64 Mac using CPU INT8 faster-whisper, local Ollama and system speech. Each arm received
+the same case once. Order alternated by case. Business timings include evaluator setup,
+authentication, checkpoints and the labeled turns. The report also gives separate case times.
+The following wall times use the arithmetic median of observations. AgentBench's percentile
+fields use nearest rank, which gives the lower sample for p50 when there are two observations.
+
+| Comparison | Cases per arm | Baseline | Challenger | Measured outcome |
+|---|---:|---|---|---|
+| Whisper CPU INT8 | 2 | Small, 3,152 ms | Tiny, 452 ms | Both had zero word and character errors on two short synthetic English clips. |
+| Context | 1 | Full, 131 prompt tokens | Compact, 114 prompt tokens | Both failed exact-format recall. Both generated 12 tokens. |
+| Retrieval | 2 | Dense, 58.3% citation precision | Hybrid with reranking, 100% precision | Both retrieved every required citation at rank one on English and Hindi policy questions. |
+| Generation | 1 | Batch, 10,319 ms | Streaming, 5,794 ms | Both passed deterministic checks and used 75 prompt and 25 completion tokens. |
+| Record workflow | 5 | Fixed, 38.0 ms | LangGraph, 39.4 ms | Both passed 5/5 with 11 recorded tool calls. |
+| Agent architecture | 20 | Single, 36.8 ms | Specialist, 38.7 ms | Both passed 20/20. The specialist required 7 more workflow tool calls. |
+
+Whisper Small used a 483.5 MB model file and Tiny used 75.5 MB. First decodes included
+model loading at 3,734 and 523 ms respectively. On the second clip Small took 2,568 ms
+and Tiny took 380 ms. Process CPU time across threads can exceed elapsed time.
+The sample lacks noisy and multilingual audio, so it cannot establish accuracy parity.
+
+The compact prompt kept the first and latest exchanges and removed the middle one.
+The check accepts only the synthetic reference after trimming whitespace, periods and case.
+Both responses missed that strict target. The report omits generated text, so the cause
+of the misses is unresolved. The context test measures a prompt experiment. It does
+not exercise a production business lookup.
+
+Streaming returned the first synthesized chunk at 5,321 ms and delivered two chunks.
+Batch made audio available at 10,318 ms. Timing starts with a buffered clip and covers
+STT through synthesis. Device playback and network delay are outside the measurement.
+Overlapping provider intervals cannot be summed. Batch ran first, so model warmup may
+explain some of the difference. The single generation pair used Qwen2.5 3B and hard
+assertions only. Semantic adequacy remains unjudged.
+
+The fixed path runs the same authenticated checkpoint functions in a linear sequence
+for a restricted lookup subset. Dense retrieval uses the same tenant filtering and
+embedding index as hybrid retrieval. Each retrieval arm made two embedding calls.
+The small sample and first-use loading make the latency comparison exploratory.
+
+For Step 66 the full matched development set includes security probes, policy retrieval,
+follow-ups and pending approval. The single agent made 27 workflow calls including
+4 embedding requests within the policy tools. Specialist review used 34 workflow
+calls with 6 embedding requests. Case wall p95 rose from 162 to 241 ms. Median paired
+specialist overhead was 0.22 ms. The two workflows share deterministic business rules
+and make zero generative model calls. Additional review produced zero extra passing cases.
+
+Local providers incurred $0 in external charges. Local compute cost is unknown.
+These results support keeping the single agent as the default. Production changes require
+human review. The 20 model-backed executions consumed the configured daily allowance.

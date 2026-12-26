@@ -106,13 +106,26 @@ try {
   }
   await page.getByRole('link', { name: 'Investigation' }).click();
   await page.getByLabel('Investigation question').fill('Check order VR-4812');
+  // Chromium may discard a consumed SSE body before DevTools reads it. Tee the actual UI response
+  // in-page so wire order and bearer exclusion use the same bytes as the rendered investigation.
+  await page.evaluate(() => {
+    const original = window.fetch;
+    window.fetch = async (...args) => {
+      const response = await original(...args);
+      if (response.url.endsWith('/api/investigations')) {
+        window.fetch = original;
+        window.investigationWire = response.clone().text();
+      }
+      return response;
+    };
+  });
   const streamResponse = page.waitForResponse(response => response.url().endsWith('/api/investigations'));
   await page.getByRole('button', { name: 'Investigate', exact: true }).click();
   const stream = await streamResponse;
   assert.equal(stream.headers()['x-vercel-ai-ui-message-stream'], 'v1');
   await page.getByText(/Order VR-4812.*shipped/i).waitFor();
   assert.equal(await page.getByText('Read order', { exact: true }).count(), 2);
-  const wire = await stream.text();
+  const wire = await page.evaluate(() => window.investigationWire);
   assert.ok(wire.indexOf('"kind":"tool_started"') >= 0);
   assert.ok(wire.indexOf('"kind":"tool_started"') < wire.indexOf('"kind":"result"'));
   assert.ok(!wire.includes(adminToken));

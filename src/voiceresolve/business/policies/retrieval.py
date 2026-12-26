@@ -8,6 +8,7 @@ import unicodedata
 import numpy as np
 
 from ..service import BusinessError
+from ...privacy import injection, redact
 from .contracts import citation_id
 from .embedding import Embedder, EmbeddingError, normalized_vectors
 
@@ -100,11 +101,17 @@ def retrieve(repo, embedder: Embedder, query: str, *, locale: str | None = None,
         raise ValueError("Invalid retrieval mode")
     if not repo.policy.business_enabled:
         raise BusinessError(403, "business_disabled")
+    if injection(query):
+        raise BusinessError(400, "unsafe_instructions")
+    query = redact(query)
     as_of = as_of or datetime.now(timezone.utc).date()
     rewritten, concepts = rewrite(query)
     identity = embedder.identity()
     rows = repo.policy_catalog(identity.model, identity.digest, locale=locale, category=category, as_of=as_of,
                                max_chunks=MAX_CORPUS)
+    # Quarantine untrusted evidence before ranking, including linked second-hop sections.
+    rows = [row for row in rows if not any(injection(row[key]) or redact(row[key]) != row[key]
+                                           for key in ("title", "heading", "content", "source"))]
     result = {
         "status": "escalate", "reason": "no_relevant_policy", "mode": mode, "query": query,
         "rewritten_query": rewritten if mode == "hybrid" else query,

@@ -10,6 +10,7 @@ from pathlib import Path
 import tempfile
 
 from ..audio import read_wav
+from ..privacy import sanitized
 from .schema import (
     AudioInput, DatasetError, EvalCase, Manifest, RegistryEntry, SCHEMA_VERSION,
     array, decode_json, object_fields, read_json, schema_version, version,
@@ -57,11 +58,18 @@ class Dataset:
         return within(self.manifest_path.parent, item.audio.path)
 
 
+def _safe_release(data):
+    # Reject before an immutable manifest or text asset can enter the release index.
+    if sanitized(data) != data:
+        raise DatasetError("Remove sensitive data from the dataset before registration")
+    return data
+
+
 def load_dataset(root: Path, entry: RegistryEntry) -> Dataset:
     path = within(root, entry.manifest)
     if sha256_file(path) != entry.manifest_sha256:
         raise DatasetError(f"Manifest checksum mismatch: {entry.manifest}")
-    manifest = Manifest.parse(read_json(path))
+    manifest = Manifest.parse(_safe_release(read_json(path)))
     if (manifest.dataset_id, manifest.version) != (entry.dataset_id, entry.version):
         raise DatasetError("Manifest ID/version differs from the registered release")
     cases_path = within(path.parent, manifest.cases_file)
@@ -75,7 +83,7 @@ def load_dataset(root: Path, entry: RegistryEntry) -> Dataset:
                 if not line.strip():
                     raise DatasetError(f"{cases_path.name}:{line_number}: blank case")
                 try:
-                    case = EvalCase.parse(decode_json(line))
+                    case = EvalCase.parse(_safe_release(decode_json(line)))
                     if case.case_id in seen:
                         raise DatasetError(f"Duplicate case ID: {case.case_id}")
                     if case.language not in manifest.languages:
@@ -168,7 +176,7 @@ class DatasetRegistry:
             path = manifest_path.resolve()
             if not path.is_relative_to(self.root):
                 raise DatasetError("Manifest must be inside the registry root")
-            manifest = Manifest.parse(read_json(path))
+            manifest = Manifest.parse(_safe_release(read_json(path)))
             candidates.append(RegistryEntry.parse({
                 "dataset_id": manifest.dataset_id, "version": manifest.version,
                 "manifest": path.relative_to(self.root).as_posix(), "manifest_sha256": sha256_file(path),

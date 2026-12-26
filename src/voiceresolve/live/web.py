@@ -6,6 +6,7 @@ from dataclasses import asdict, dataclass, field, replace
 import hmac
 from pathlib import Path
 import secrets
+import signal
 from time import monotonic
 from uuid import uuid4
 
@@ -14,6 +15,7 @@ from aiohttp import web
 from ..config import Settings
 from ..contracts import Event, VoiceReply
 from ..prompts import SYSTEM_PROMPT
+from ..privacy import redact
 from .rooms import LiveSettings, RoomScope, create_room, delete_room, join_token
 from .transport import run_worker
 from .worker import VoiceWorker
@@ -51,7 +53,49 @@ class BrowserSessions:
         self.room_creator = room_creator
         self.room_deleter = room_deleter
         self.worker_runner = worker_runner
+        self.draining = False
+        self.refusals = {"capacity": 0, "draining": 0}
+        self.peak_sessions = 0
+        self._drain_task = None
+        self._monitor = None
+        self._stt = None
         self.sessions: dict[str, BrowserSession] = {}
+
+    @property
+    def active_count(self):
+        # Connecting and cleaning up rooms still hold a reservation.
+        return sum(session.ended_at is None for session in self.sessions.values())
+
+    def report(self, outcome):
+        if self._monitor:
+            self._monitor.admission(outcome, self.active_count, self.settings.max_concurrent_sessions,
+                                    self.draining)
+
+    def require_capacity(self):
+        reason = "draining" if self.draining else "capacity"
+        if self.draining or self.active_count >= self.settings.max_concurrent_sessions:
+            self.refusals[reason] += 1
+            self.report(reason)
+            message = "Voice gateway is draining" if self.draining else "Maximum concurrent voice sessions reached"
+            raise web.HTTPServiceUnavailable(text=message, headers={"Retry-After": "5"})
+
+    def begin_drain(self):
+        """Freeze admission before yielding. Multiple shutdown paths share one deadline."""
+        if self._drain_task is None:
+            self.draining = True
+            self.report("drain_started")
+            self._drain_task = asyncio.create_task(self._finish_drain())
+        return self._drain_task
+
+    async def _finish_drain(self):
+        calls = [s for s in self.sessions.values() if s.task is not None and not s.task.done()]
+        if calls:
+            _, pending = await asyncio.wait([s.task for s in calls], timeout=self.settings.live_drain_seconds)
+            await asyncio.gather(*(self.stop(s) for s in calls if s.task in pending))
+        self.report("drained")
+
+    async def drain(self):
+        await asyncio.shield(self.begin_drain())
 
     def _prune(self) -> None:
         ended = [s for s in self.sessions.values() if s.ended_at is not None]
@@ -64,14 +108,18 @@ class BrowserSessions:
     async def start(self, *, tenant_id: str = "local-development",
                     principal_id: str | None = None, journal=None, llm=None) -> BrowserSession:
         self._prune()
-        if sum(s.ended_at is None for s in self.sessions.values()) >= self.settings.max_concurrent_sessions:
-            raise web.HTTPServiceUnavailable(text="Maximum concurrent voice sessions reached")
+        self.require_capacity()
         scope = RoomScope(tenant_id, uuid4().hex)
         session = BrowserSession(scope, principal_id=principal_id, journal=journal)
         self.sessions[scope.session_id] = session
+        self.peak_sessions = max(self.peak_sessions, self.active_count)
+        self.report("admitted")
 
         def event(event: Event) -> None:
-            session.append(asdict(event))
+            projected = asdict(event)
+            if event.transcript:
+                projected["transcript"]["text"] = redact(event.transcript.text)
+            session.append(projected)
             self.emit(replace(event, transcript=None) if principal_id is not None else event)
 
         def ready() -> None:
@@ -79,7 +127,7 @@ class BrowserSessions:
             session.ready.set()
 
         def reply(result: VoiceReply) -> None:
-            entry = {"name": "reply.completed", "turn": asdict(result.turn), "text": result.text}
+            entry = {"name": "reply.completed", "turn": asdict(result.turn), "text": redact(result.text)}
             evidence = getattr(llm, "last_result", None)
             if evidence and evidence.get("request_id") == result.turn.turn_id:
                 record = evidence.get("record") or {}
@@ -95,7 +143,11 @@ class BrowserSessions:
                 from ..providers.whisper import WhisperSTT
                 from ..providers.ollama import OllamaLLM
                 from ..providers.platform import PlatformTTS
-                worker = VoiceWorker(self.settings, scope, WhisperSTT(self.settings),
+                # Whisper serializes native inference and waits for cancelled work to drain.
+                # Share its model, while the conversation, credentials and reply queue stay room-local.
+                if self._stt is None:
+                    self._stt = WhisperSTT(self.settings)
+                worker = VoiceWorker(self.settings, scope, self._stt,
                                      llm if llm is not None else OllamaLLM(self.settings), PlatformTTS(self.settings),
                                      event, self.system)
                 await self.worker_runner(self.live, scope, worker, ready, continuous=True, on_reply=reply)
@@ -124,14 +176,25 @@ class BrowserSessions:
                     pass
                 if journal is not None:
                     try:
-                        await asyncio.to_thread(journal.save, scope.session_id, session.state,
-                                                session.reason, session.sequence)
+                        async with asyncio.timeout(self.settings.timeout_seconds):
+                            await asyncio.to_thread(journal.save, scope.session_id, session.state,
+                                                    session.reason, session.sequence)
                     except Exception:
                         # The media room has already been released. Report storage failure to the owner.
                         journal.saved = False
                 session.ended_at = monotonic()
+                self.report("released")
 
         session.task = asyncio.create_task(execute())
+
+        def release_unstarted(task):
+            # A cancelled task can finish before its coroutine has entered the try/finally.
+            if task.cancelled() and session.ended_at is None:
+                session.state, session.reason = "ended", "Call ended"
+                session.ended_at = monotonic()
+                self.report("released")
+
+        session.task.add_done_callback(release_unstarted)
         waiting = asyncio.create_task(session.ready.wait())
         try:
             done, _ = await asyncio.wait((waiting, session.task),
@@ -164,16 +227,19 @@ class BrowserSessions:
         return session
 
     async def close(self) -> None:
+        self.draining = True
         await asyncio.gather(*(self.stop(session) for session in list(self.sessions.values())))
 
 
 def create_app(settings: Settings, live: LiveSettings, static_root: Path, emit, *,
                system=SYSTEM_PROMPT, sessions: BrowserSessions | None = None,
-               mobile_service=None) -> web.Application:
+               mobile_service=None, drain_signal=False) -> web.Application:
     settings.validate_local_policy()
     from ..observability import configured, PROBES
     telemetry = configured("voice")
     manager = sessions or BrowserSessions(settings, live, telemetry.voice if telemetry else emit, system=system)
+    manager._monitor = telemetry
+    manager.report("started")
     sdk = static_root / "node_modules/livekit-client/dist/livekit-client.umd.js"
     assets = {"index.html": static_root / "index.html", "app.js": static_root / "app.js",
               "styles.css": static_root / "styles.css", "state.js": static_root / "state.js",
@@ -270,6 +336,8 @@ def create_app(settings: Settings, live: LiveSettings, static_root: Path, emit, 
         return web.json_response({"status": "ok"})
 
     async def ready(_request):
+        if manager.draining:
+            return web.json_response({"status": "draining"}, status=503)
         from livekit import api
         try:
             async with asyncio.timeout(4):
@@ -279,6 +347,8 @@ def create_app(settings: Settings, live: LiveSettings, static_root: Path, emit, 
                     await client.room.list_rooms(api.ListRoomsRequest())
         except Exception:
             return web.json_response({"status": "unavailable"}, status=503)
+        if manager.draining:
+            return web.json_response({"status": "draining"}, status=503)
         return web.json_response({"status": "ready"})
 
     app.router.add_get("/healthz", health)
@@ -291,6 +361,19 @@ def create_app(settings: Settings, live: LiveSettings, static_root: Path, emit, 
     if mobile_service is not None:
         from .mobile import register_routes
         register_routes(app, manager, live, mobile_service)
+    async def shutdown(_app):
+        await manager.drain()
+
+    if drain_signal and hasattr(signal, "SIGUSR1"):
+        async def install(_app):
+            loop = asyncio.get_running_loop()
+            loop.add_signal_handler(signal.SIGUSR1, manager.begin_drain)
+            try:
+                yield
+            finally:
+                loop.remove_signal_handler(signal.SIGUSR1)
+        app.cleanup_ctx.append(install)
+    app.on_shutdown.append(shutdown)
     app.on_cleanup.append(cleanup)
     return app
 
@@ -308,5 +391,5 @@ def serve(settings: Settings, live: LiveSettings, static_root: Path, port: int, 
         database = Database.from_env()
         database.check()
         mobile_service = BusinessService(database)
-    web.run_app(create_app(settings, live, static_root, emit, system=system, mobile_service=mobile_service),
+    web.run_app(create_app(settings, live, static_root, emit, system=system, mobile_service=mobile_service, drain_signal=True),
                 host="127.0.0.1", port=port, access_log=None)

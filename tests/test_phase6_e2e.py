@@ -50,7 +50,7 @@ def service(name, command, url, *, env, directory):
                 time.sleep(0.2)
             else:
                 pytest.fail(f"{name} did not start: {log.read_text()[-4000:]}")
-            yield
+            yield process
         finally:
             if process.poll() is None:
                 process.terminate()

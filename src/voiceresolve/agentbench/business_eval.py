@@ -126,7 +126,8 @@ def evaluate_turn(label, result, variant):
             "retrieval_model": result.get("retrieval_model"), "request_id": result.get("request_id")}
 
 
-async def run_evaluation(cases, variants, credentials, settings, *, service=None, embedder=None):
+async def run_evaluation(cases, variants, credentials, settings, *, service=None, embedder=None,
+                         workflow_factory=workflow_for):
     service = service or BusinessService(Database.from_env())
     started_at = datetime.now(timezone.utc).isoformat()
     results = []
@@ -148,7 +149,7 @@ async def run_evaluation(cases, variants, credentials, settings, *, service=None
                 turns = [{"passed": all(checks.values()), "checks": checks, "error": result.get("error"),
                           "elapsed_ms": (perf_counter() - started) * 1000}]
             else:
-                agent = BusinessAgent(workflow_for(variant).from_settings(toolkit, settings))
+                agent = BusinessAgent(workflow_factory(variant).from_settings(toolkit, settings))
                 conversation = Conversation(Session(tenant_id=case.tenant_id, session_id=uuid4().hex),
                                             "Business", settings.max_context_turns)
                 turns = []

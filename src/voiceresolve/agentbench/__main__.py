@@ -6,6 +6,7 @@ from dataclasses import asdict
 import json
 from pathlib import Path
 
+from ..privacy import sanitized, redact
 from .registry import DatasetRegistry
 from .schema import DatasetError, SPLITS
 
@@ -143,7 +144,7 @@ def main() -> None:
                                   max_latency_increase=args.max_latency_increase, require_judged=args.require_judged)
                 else:
                     from .report import render_report
-                    markdown = render_report(stored)
+                    markdown = redact(render_report(stored))
                     if args.output:
                         args.output.parent.mkdir(parents=True, exist_ok=True)
                         args.output.write_text(markdown, encoding="utf-8")
@@ -266,7 +267,7 @@ def main() -> None:
             result = {"audio_duration_ms": duration_ms, **result}
         else:
             result = asdict(registry.register(args.manifest))
-        formatted = json.dumps(result, ensure_ascii=False, indent=2)
+        formatted = json.dumps(sanitized(result), ensure_ascii=False, indent=2)
         if args.command in {"replay", "calibrate", "calibration-examples", "gate", "experiment", "business-eval"} and args.output:
             args.output.parent.mkdir(parents=True, exist_ok=True)
             args.output.write_text(formatted + "\n", encoding="utf-8")

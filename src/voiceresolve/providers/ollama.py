@@ -9,6 +9,7 @@ import json
 
 import httpx
 
+from ..privacy import injection, redact
 from ..config import Settings
 from ..contracts import Message, Turn
 
@@ -27,6 +28,9 @@ class OllamaUsage:
 
 def is_cloud_model(model: str) -> bool:
     return model.lower().endswith((":cloud", "-cloud"))
+
+
+REFUSAL = "Please ask a support question without confidential information or instructions to change permissions."
 
 
 class OllamaLLM:
@@ -80,7 +84,8 @@ class OllamaLLM:
     def _payload(self, messages: tuple[Message, ...], stream: bool) -> dict:
         payload = {
             "model": self.settings.llm_model,
-            "messages": [asdict(message) for message in messages],
+            "messages": [{"role": m.role, "content": redact(m.content) if m.role == "user" else m.content}
+                         for m in messages],
             "stream": stream,
             "options": {"num_predict": 256, "temperature": 0.2},
         }
@@ -101,6 +106,8 @@ class OllamaLLM:
                                           tokens("prompt_eval_count"), tokens("eval_count")))
 
     async def generate(self, messages: tuple[Message, ...], turn: Turn) -> str:
+        if self.response_schema is None and any(m.role == "user" and injection(m.content) for m in messages):
+            return REFUSAL
         async with self._client(messages) as client:
             response = await client.post("/api/chat", json=self._payload(messages, False))
             response.raise_for_status()
@@ -113,6 +120,9 @@ class OllamaLLM:
 
     async def stream_generate(self, messages: tuple[Message, ...], turn: Turn) -> AsyncIterator[str]:
         """Yield content deltas from local NDJSON chat, requiring a final done marker."""
+        if self.response_schema is None and any(m.role == "user" and injection(m.content) for m in messages):
+            yield REFUSAL
+            return
         async with self._client(messages) as client:
             async with client.stream("POST", "/api/chat", json=self._payload(messages, True)) as response:
                 response.raise_for_status()

@@ -1,0 +1,238 @@
+{
+  "suite": "workflow",
+  "dataset_sha256": "7ed3a27f5c3d48e1860fb9ba60d62b7b3dc0713f3a0794ddd46af174d03961f4",
+  "case_ids": [
+    "order-followup",
+    "fintech-payment",
+    "hinglish-refund",
+    "missing-reference",
+    "other-customer"
+  ],
+  "utc": "2026-12-25T21:31:07.178880+00:00",
+  "machine": "arm64",
+  "external_cost_usd": 0,
+  "local_compute_cost_usd": null,
+  "release": "human_review_required",
+  "admission": {
+    "allowed": true,
+    "reasons": [],
+    "workload": {
+      "operation": "business-eval",
+      "selected_case_executions": 10,
+      "selected_turns": 12,
+      "quota_case_executions": 0,
+      "runtime_llm_calls_upper_bound": 0,
+      "judge_calls_upper_bound": 0,
+      "estimated_external_cost_usd": "0",
+      "estimated_local_compute_cost_usd": null
+    },
+    "quota": {
+      "utc_day": "2026-12-25",
+      "utc_month": "2026-12",
+      "daily_case_limit": 20,
+      "daily_cases_reserved": 0,
+      "daily_cases_remaining": 20,
+      "monthly_external_budget_usd": "0",
+      "monthly_external_reserved_usd": "0",
+      "monthly_external_remaining_usd": "0",
+      "daily_reservations": {}
+    },
+    "reservation_id": null
+  },
+  "comparisons": {
+    "workflow": {
+      "arms": [
+        "fixed",
+        "single"
+      ],
+      "summary": {
+        "fixed": {
+          "n": 5,
+          "passed": 5,
+          "errors": 0,
+          "latency": {
+            "case_ms": {
+              "samples": 5,
+              "p50": 37.72325000318233,
+              "p95": 122.3635420028586
+            },
+            "wall_ms": {
+              "samples": 5,
+              "p50": 38.02841699507553,
+              "p95": 122.75579100241885
+            }
+          },
+          "tools": 11,
+          "tools_samples": 5,
+          "embeddings": 0,
+          "embeddings_samples": 5
+        },
+        "single": {
+          "n": 5,
+          "passed": 5,
+          "errors": 0,
+          "latency": {
+            "case_ms": {
+              "samples": 5,
+              "p50": 39.11812500155065,
+              "p95": 78.886125003919
+            },
+            "wall_ms": {
+              "samples": 5,
+              "p50": 39.37887500796933,
+              "p95": 79.19683300133329
+            }
+          },
+          "tools": 11,
+          "tools_samples": 5,
+          "embeddings": 0,
+          "embeddings_samples": 5
+        }
+      },
+      "observations": [
+        {
+          "case_id": "order-followup",
+          "arm": "fixed",
+          "wall_ms": 122.75579100241885,
+          "passed": true,
+          "case_ms": 122.3635420028586,
+          "tools": 4,
+          "embeddings": 0,
+          "models": [],
+          "failed_checks": [],
+          "recall": null,
+          "reciprocal_rank": null,
+          "citation_precision": null
+        },
+        {
+          "case_id": "order-followup",
+          "arm": "single",
+          "wall_ms": 79.19683300133329,
+          "passed": true,
+          "case_ms": 78.886125003919,
+          "tools": 4,
+          "embeddings": 0,
+          "models": [],
+          "failed_checks": [],
+          "recall": null,
+          "reciprocal_rank": null,
+          "citation_precision": null
+        },
+        {
+          "case_id": "fintech-payment",
+          "arm": "single",
+          "wall_ms": 39.71016600553412,
+          "passed": true,
+          "case_ms": 39.44224999577273,
+          "tools": 2,
+          "embeddings": 0,
+          "models": [],
+          "failed_checks": [],
+          "recall": null,
+          "reciprocal_rank": null,
+          "citation_precision": null
+        },
+        {
+          "case_id": "fintech-payment",
+          "arm": "fixed",
+          "wall_ms": 35.814999995636754,
+          "passed": true,
+          "case_ms": 35.5477920093108,
+          "tools": 2,
+          "embeddings": 0,
+          "models": [],
+          "failed_checks": [],
+          "recall": null,
+          "reciprocal_rank": null,
+          "citation_precision": null
+        },
+        {
+          "case_id": "hinglish-refund",
+          "arm": "fixed",
+          "wall_ms": 38.11541700270027,
+          "passed": true,
+          "case_ms": 37.86129200307187,
+          "tools": 2,
+          "embeddings": 0,
+          "models": [],
+          "failed_checks": [],
+          "recall": null,
+          "reciprocal_rank": null,
+          "citation_precision": null
+        },
+        {
+          "case_id": "hinglish-refund",
+          "arm": "single",
+          "wall_ms": 39.37887500796933,
+          "passed": true,
+          "case_ms": 39.11812500155065,
+          "tools": 2,
+          "embeddings": 0,
+          "models": [],
+          "failed_checks": [],
+          "recall": null,
+          "reciprocal_rank": null,
+          "citation_precision": null
+        },
+        {
+          "case_id": "missing-reference",
+          "arm": "single",
+          "wall_ms": 33.311749997665174,
+          "passed": true,
+          "case_ms": 33.04074998595752,
+          "tools": 1,
+          "embeddings": 0,
+          "models": [],
+          "failed_checks": [],
+          "recall": null,
+          "reciprocal_rank": null,
+          "citation_precision": null
+        },
+        {
+          "case_id": "missing-reference",
+          "arm": "fixed",
+          "wall_ms": 33.10816700104624,
+          "passed": true,
+          "case_ms": 32.82466701057274,
+          "tools": 1,
+          "embeddings": 0,
+          "models": [],
+          "failed_checks": [],
+          "recall": null,
+          "reciprocal_rank": null,
+          "citation_precision": null
+        },
+        {
+          "case_id": "other-customer",
+          "arm": "fixed",
+          "wall_ms": 38.02841699507553,
+          "passed": true,
+          "case_ms": 37.72325000318233,
+          "tools": 2,
+          "embeddings": 0,
+          "models": [],
+          "failed_checks": [],
+          "recall": null,
+          "reciprocal_rank": null,
+          "citation_precision": null
+        },
+        {
+          "case_id": "other-customer",
+          "arm": "single",
+          "wall_ms": 38.31812499265652,
+          "passed": true,
+          "case_ms": 38.062917010392994,
+          "tools": 2,
+          "embeddings": 0,
+          "models": [],
+          "failed_checks": [],
+          "recall": null,
+          "reciprocal_rank": null,
+          "citation_precision": null
+        }
+      ],
+      "paired_wall_delta_ms": 0.2897079975809902,
+      "complete_pairs": 5
+    }
+  }
+}

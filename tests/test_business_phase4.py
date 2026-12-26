@@ -149,3 +149,17 @@ def test_metered_voice_provider_limits_scope_failure_and_usage(pg):
     assert sorted(row["status"] for row in events) == ["failed", "reserved", "reserved", "reserved", "succeeded", "succeeded"]
     assert any(row["metrics"].get("input_audio_ms") == 50 for row in events)
     assert any(row["metrics"].get("output_audio_ms") == 100 for row in events)
+
+
+def test_benchmark_baselines_keep_authorization_and_citation_checks(pg, indexed, tmp_path):
+    from voiceresolve.agentbench.benchmark import workflow
+
+    labels = ROOT / "config/agentbench/business-phase4.json"
+    creds = credentials(pg, tmp_path)
+    for case_id, variant in (("order-followup", "fixed"), ("other-customer", "fixed"),
+                             ("return-policy", "dense")):
+        _, cases, _ = load_cases(labels, case_id=case_id)
+        report = asyncio.run(run_evaluation(cases, [variant], creds, Settings(),
+                                            service=BusinessService(Database(pg[1])), embedder=indexed,
+                                            workflow_factory=workflow))
+        assert report["results"][0]["passed"]

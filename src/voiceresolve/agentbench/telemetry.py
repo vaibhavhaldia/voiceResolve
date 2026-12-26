@@ -5,6 +5,7 @@ from math import ceil
 from time import perf_counter
 from typing import Callable
 
+from ..privacy import sanitized
 from ..contracts import Event
 from ..providers.ollama import OllamaUsage
 
@@ -22,7 +23,7 @@ class TurnTrace:
 
     def append(self, event: Event) -> None:
         self.events.append(event)
-        self.records.append({"sequence": len(self.events), "offset_ms": self.offset_ms(), **asdict(event)})
+        self.records.append({"sequence": len(self.events), "offset_ms": self.offset_ms(), **sanitized(asdict(event))})
 
     def extend(self, events) -> None:
         for event in events:

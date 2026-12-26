@@ -14,6 +14,7 @@ from langgraph.graph import END, START, StateGraph
 from langsmith import tracing_context
 
 from ..contracts import Message, Turn
+from ..privacy import injection, redact
 from .tools import BusinessTools, failure
 from .checkpoints import WorkflowStore, proposal_digest
 from .service import BusinessError
@@ -568,6 +569,13 @@ class BusinessWorkflow:
             raise ValueError("Invalid workflow request ID")
         try:
             with self.store.lock(request_id) as (actor, policy):
+                if action == "run":
+                    # A tool request, identity or approval inside the prompt has no authority.
+                    if injection(query) or any(injection(item) for item in history or [] if isinstance(item, str)):
+                        return self._failure(request_id, "unsafe_instructions", language=language_of(query))
+                    query = redact(query)
+                    if history:
+                        history = [redact(item) if isinstance(item, str) else item for item in history]
                 state = self.store.latest(request_id)
                 if state is not None:
                     self._verify_owner(state, actor, policy)

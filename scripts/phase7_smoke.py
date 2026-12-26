@@ -19,9 +19,10 @@ def check_grafana(client):
     grafana = origin("GRAFANA", 13001)
     key = Path(__file__).resolve().parents[1] / "output/compose/secrets/grafana"
     auth = ("admin", key.read_text().strip())
-    report = client.get(grafana + "/api/dashboards/uid/vr-operations", auth=auth).raise_for_status().json()
-    if len(report["dashboard"]["panels"]) != 8:
-        raise RuntimeError("Expected the provisioned operations dashboard")
+    for uid, panels in (("vr-operations", 8), ("vr-calls", 4)):
+        report = client.get(grafana + "/api/dashboards/uid/" + uid, auth=auth).raise_for_status().json()
+        if len(report["dashboard"]["panels"]) != panels:
+            raise RuntimeError(f"Missing panels on {uid}")
     for uid in ("vr-prometheus", "vr-jaeger"):
         health = client.get(grafana + "/api/datasources/uid/" + uid + "/health", auth=auth)
         if health.raise_for_status().json()["status"] != "OK":

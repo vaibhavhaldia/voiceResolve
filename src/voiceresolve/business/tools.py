@@ -89,6 +89,7 @@ class BusinessTools:
         self._token = token
         self.expected_principal = expected_principal
         self.embedder = embedder
+        self.retrieval_mode = 'hybrid'
         self.allow_ticket_create = allow_ticket_create
         self.provider_gate = ProviderGate(self.authenticated)
 
@@ -146,7 +147,7 @@ class BusinessTools:
                     if not repo.policy.business_enabled:
                         raise BusinessError(403, "business_disabled")
                     adapter = self.embedder if self.embedder is not None else OllamaEmbedder.from_env()
-                    data = retrieve(repo, MeteredEmbedder(self.provider_gate, adapter), **request.model_dump())
+                    data = retrieve(repo, MeteredEmbedder(self.provider_gate, adapter), mode=self.retrieval_mode, **request.model_dump())
                 else:
                     if not (self.allow_ticket_create or approved):
                         raise BusinessError(403, "ticket_creation_disabled")
